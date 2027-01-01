@@ -70,6 +70,10 @@
 
 ## 📦 一、安装教程 (Installation)
 
+### 方式 0：直接下载发布包（推荐）
+
+前往 [GitHub Releases](https://github.com/strueauto/agy-qr-sms-helper/releases/latest) 下载 `agy-qr-sms-helper-v2.8.0.zip`，解压后按下面的“加载本地文件夹”步骤安装。
+
 ### 方式 1：通过 Git 克隆安装
 ```bash
 git clone https://github.com/strueauto/agy-qr-sms-helper.git
