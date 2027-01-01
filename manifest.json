@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "agy-qr-sms-helper — Google 验证助手",
+  "version": "2.8.0",
+  "description": "模拟手机扫码进入 Google 手机验证，拦截 sms: 参数并显示接收号码和验证内容，支持一键复制后由用户手动发送。",
+  "permissions": [
+    "declarativeNetRequest",
+    "declarativeNetRequestWithHostAccess",
+    "scripting",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://accounts.google.com/*",
+    "https://console.cloud.google.com/*",
+    "https://g.co/*"
+  ],
+  "action": {
+    "default_title": "Google 验证助手（可模拟手机扫码继续官方验证）"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://accounts.google.com/*"
+      ],
+      "js": ["ua_spoof.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://accounts.google.com/*",
+        "https://console.cloud.google.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
