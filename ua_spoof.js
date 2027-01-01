@@ -1,9 +1,10 @@
 /**
- * Google QR SMS Auto - Main-world Navigator Spoofing v2.8
+ * agy-qr-sms-helper - Main-world Navigator and SMS Capture v2.9.1
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT, havenicec)
  * v2.4: Only spoof on verification paths, skip sign-in pages to avoid "browser unsafe"
  * v2.7: Use iPhone fingerprint for the mobile QR-scan handoff, iPad for upleveling.
  * v2.8: Intercept the Google-generated sms: URI before macOS opens Messages.
+ * v2.9.1: Also scan fetch/XHR responses before Google hands the URI to macOS.
  */
 (() => {
   const path = location.pathname;
@@ -42,6 +43,60 @@
       }
       return true;
     };
+
+    const scanText = value => {
+      if (typeof value !== "string" || value.length < 6) return false;
+      const normalized = value
+        .replace(/\\u0026/gi, "&")
+        .replace(/\\u003d/gi, "=")
+        .replace(/\\u003f/gi, "?")
+        .replace(/\\x26/gi, "&")
+        .replace(/\\x3d/gi, "=")
+        .replace(/&amp;/gi, "&")
+        .replace(/\\"/g, '"');
+      const found = normalized.match(/(?:sms|smsto):[^\s"'<>\\}\]]+/gi) || [];
+      for (let candidate of found) {
+        candidate = candidate.replace(/[,;:]+$/, "");
+        try { candidate = decodeURIComponent(candidate); } catch (e) {}
+        if (emit(candidate)) return true;
+      }
+      return false;
+    };
+
+    // 新流程中 Google 先通过 RPC 返回短信参数，再由页面脚本交给系统。
+    // 在网络层保存一份响应副本并扫描 sms:，不阻塞页面自身逻辑。
+    try {
+      const originalFetch = window.fetch;
+      window.fetch = function(...args) {
+        const pending = originalFetch.apply(this, args);
+        pending.then(response => {
+          try {
+            response.clone().text().then(scanText).catch(() => {});
+          } catch (e) {}
+        }).catch(() => {});
+        return pending;
+      };
+    } catch (e) {}
+
+    try {
+      const originalSend = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.send = function(...args) {
+        this.addEventListener("load", () => {
+          try {
+            if (this.responseType === "" || this.responseType === "text") {
+              scanText(this.responseText);
+            } else if (this.responseType === "arraybuffer" && this.response) {
+              scanText(new TextDecoder().decode(this.response));
+            } else if (this.responseType === "json" && this.response) {
+              scanText(JSON.stringify(this.response));
+            } else if (this.responseType === "blob" && this.response) {
+              this.response.text().then(scanText).catch(() => {});
+            }
+          } catch (e) {}
+        });
+        return originalSend.apply(this, args);
+      };
+    } catch (e) {}
 
     // Google 通常把生成的 sms: URI 交给 Location API 或临时链接。
     // 在页面脚本运行前截获它，避免 macOS「信息」抢走草稿。

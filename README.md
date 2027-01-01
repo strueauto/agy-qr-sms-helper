@@ -5,7 +5,7 @@
 
 > 项目：`agy-qr-sms-helper`  
 > 作者：映真 STRUE / `@StrueAuto`  
-> 当前版本：**v2.9.0**
+> 当前版本：**v2.9.1**
 
 ## 功能
 
@@ -64,7 +64,7 @@
 
 1. 点击工具栏中的 Google 验证助手。
 2. 进入 Google 二维码验证页面。
-3. 确认面板标题为 **agy-qr-sms-helper v2.9.0**。
+3. 确认面板标题为 **agy-qr-sms-helper v2.9.1**。
 4. 点击“📱 模拟手机扫码并继续”。
 5. 新标签页会进入 Google 官方手机验证。
 6. 页面出现“发送短信”时，插件阻止系统“信息”接管并读取参数。
@@ -131,6 +131,13 @@ jq empty manifest.json
 ```
 
 ## 更新日志
+
+### v2.9.1
+
+- 修复 Google 通过 RPC 响应生成短信后直接交给系统、导致 Location 钩子抓不到的问题。
+- 在 MAIN world 包装 `fetch` 和 `XMLHttpRequest`，克隆并扫描响应中的 `sms:` / `SMSTO:` URI。
+- 支持文本、JSON、ArrayBuffer 与 Blob 响应。
+- 截获点前移到 macOS“信息”接手之前。
 
 ### v2.9.0
 

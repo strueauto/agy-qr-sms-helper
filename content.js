@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Content Script v2.9.0
+ * agy-qr-sms-helper - Content Script v2.9.1
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT License, Copyright (c) 2026 havenicec)
  * v2.5.1: 新增「复制诊断日志」按钮，方便用户一键复制脱敏日志反馈给作者。
  * v2.6.0: 旧 RPC 被拒时改走「设备伪装直达」，并防止被弹回二维码后无限重试。
@@ -24,7 +24,7 @@
 
   const title = document.createElement("div");
   title.style.cssText = "font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;";
-  title.textContent = "\u26A1 agy-qr-sms-helper v2.9.0";
+  title.textContent = "\u26A1 agy-qr-sms-helper v2.9.1";
   panel.appendChild(title);
 
   const statusEl = document.createElement("div");
@@ -82,7 +82,7 @@
 
     const report = [
       "=== agy-qr-sms-helper 诊断日志 ===",
-      "版本: v2.9.0",
+      "版本: v2.9.1",
       "时间: " + new Date().toISOString(),
       "页面: " + location.pathname,
       "域名: " + location.hostname,

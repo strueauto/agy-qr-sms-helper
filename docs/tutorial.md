@@ -1,4 +1,4 @@
-# Google 验证助手 v2.9.0 安装与使用教程
+# Google 验证助手 v2.9.1 安装与使用教程
 
 项目：`agy-qr-sms-helper` · X：`@StrueAuto`
 
@@ -30,7 +30,7 @@ Google 的验证策略会变化。插件无法保证每个账号都出现相同�
 
 ## 3. 安装插件
 
-1. 解压 `agy-qr-sms-helper-v2.9.0.zip`。
+1. 解压 `agy-qr-sms-helper-v2.9.1.zip`。
 2. 在浏览器地址栏打开 `chrome://extensions/`。
 3. 打开右上角的“开发者模式”。
 4. 点击“加载未打包的扩展程序”。
