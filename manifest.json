@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "agy-qr-sms-helper — Google 验证助手",
-  "version": "2.8.0",
-  "description": "模拟手机扫码进入 Google 手机验证，拦截 sms: 参数并显示接收号码和验证内容，支持一键复制后由用户手动发送。",
+  "version": "2.9.0",
+  "description": "模拟手机扫码进入 Google 手机验证，拦截 sms: 参数并显示接收号码和验证内容，支持一键复制后由用户手动发送；已移除旧 RPC。",
   "permissions": [
     "declarativeNetRequest",
     "declarativeNetRequestWithHostAccess",

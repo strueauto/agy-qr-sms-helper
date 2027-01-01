@@ -1,4 +1,4 @@
-# Google 验证助手 v2.8.0 安装与使用教程
+# Google 验证助手 v2.9.0 安装与使用教程
 
 项目：`agy-qr-sms-helper` · X：`@StrueAuto`
 
@@ -30,7 +30,7 @@ Google 的验证策略会变化。插件无法保证每个账号都出现相同�
 
 ## 3. 安装插件
 
-1. 解压 `google-verification-assistant-v2.8.0.zip`。
+1. 解压 `agy-qr-sms-helper-v2.9.0.zip`。
 2. 在浏览器地址栏打开 `chrome://extensions/`。
 3. 打开右上角的“开发者模式”。
 4. 点击“加载未打包的扩展程序”。
@@ -101,9 +101,9 @@ Google 的验证策略会变化。插件无法保证每个账号都出现相同�
 
 确认当前页面是 `/v3/signin/challenge/iap/qrcode`，并且扩展已重新加载。
 
-### 显示 HTTP 400 或“旧 RPC 不可用”
+### 旧 RPC 相关代码或按钮去哪了
 
-旧 `MypxBd -> consent -> UUID -> YDtwf` 通道已被 Google 停用。这个提示只是诊断信息，不会影响新的模拟扫码入口。
+旧 `MypxBd -> consent -> UUID -> YDtwf` 通道已被 Google 停用。v2.9.0 已把该链路和“旧 RPC”按钮全部删除，只保留模拟手机扫码与短信参数截获流程。
 
 ### 页面提示“我们无法验证您的信息”
 

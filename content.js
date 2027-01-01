@@ -1,10 +1,11 @@
 /**
- * Google QR SMS Auto - Content Script v2.8.0
+ * agy-qr-sms-helper - Content Script v2.9.0
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT License, Copyright (c) 2026 havenicec)
  * v2.5.1: 新增「复制诊断日志」按钮，方便用户一键复制脱敏日志反馈给作者。
  * v2.6.0: 旧 RPC 被拒时改走「设备伪装直达」，并防止被弹回二维码后无限重试。
  * v2.7.0: 模拟手机打开 g.co 验证短链，在 iPhone 指纹下自动继续 Google 手机验证。
  * v2.8.0: 截获 Google 生成的 sms: URI，显示并一键复制接收号码与验证内容。
+ * v2.9.0: 删除已停用的旧 RPC 与设备直达遗留代码。
  */
 (() => {
   const isCloudConsole = location.hostname === "console.cloud.google.com";
@@ -13,9 +14,6 @@
   const isShortUrlPage = location.hostname === "accounts.google.com" && location.pathname === "/shorturl";
   const isMobileVerifyPage = location.hostname === "accounts.google.com" &&
     (location.pathname.includes("/devicephoneverification/") || location.pathname.includes("/DevicePhoneVerificationUi/"));
-  const isSmsSelectionPage = location.pathname.includes("/uplevelingstep/selection");
-  const DIRECT_PENDING_KEY = "deviceDirectPendingAt";
-  const DIRECT_PENDING_TTL = 60 * 1000;
   const SMS_CAPTURE_KEY = "capturedSmsV1";
 
   if (!isCloudConsole && !isQrPage && !isSelectionPage && !isShortUrlPage && !isMobileVerifyPage) return;
@@ -26,7 +24,7 @@
 
   const title = document.createElement("div");
   title.style.cssText = "font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;";
-  title.textContent = "\u26A1 agy-qr-sms-helper v2.8.0";
+  title.textContent = "\u26A1 agy-qr-sms-helper v2.9.0";
   panel.appendChild(title);
 
   const statusEl = document.createElement("div");
@@ -75,11 +73,6 @@
   logBtn.textContent = "📋 复制诊断日志（反馈用）";
   panel.appendChild(logBtn);
 
-  const rpcBtn = document.createElement("button");
-  rpcBtn.style.cssText = "background:rgba(255,255,255,0.12);color:#fff;border:1px solid rgba(255,255,255,0.3);padding:6px 10px;border-radius:6px;font-weight:500;cursor:pointer;font-size:12px;display:none;";
-  rpcBtn.textContent = "旧 RPC（仅诊断）";
-  panel.appendChild(rpcBtn);
-
   async function copyDiag() {
     let bgLogs = "";
     try {
@@ -89,7 +82,7 @@
 
     const report = [
       "=== agy-qr-sms-helper 诊断日志 ===",
-      "版本: v2.7.0",
+      "版本: v2.9.0",
       "时间: " + new Date().toISOString(),
       "页面: " + location.pathname,
       "域名: " + location.hostname,
@@ -209,10 +202,6 @@
     } catch (e) {}
   }
 
-  // 进入真正的 SMS 选择页即视为直达成功，清掉防循环标记。
-  if (isSmsSelectionPage) {
-    chrome.storage.local.remove(DIRECT_PENDING_KEY).catch(() => {});
-  }
   if (isMobileVerifyPage) restoreCapturedSms();
 
   if (isCloudConsole) {
@@ -246,12 +235,9 @@
   }
 
   else if (isQrPage) {
-    let isRunning = false;
-    statusEl.textContent = "\u274C Google \u5DF2\u62D2\u7EDD\u65E7 RPC\uFF1B\u8BBE\u5907\u4F2A\u88C5\u76F4\u8FBE\u4E5F\u4F1A\u88AB\u670D\u52A1\u7AEF\u5F39\u56DE\u3002\u8BF7\u76F4\u63A5\u7528\u624B\u673A\u626B\u63CF\u5F53\u524D\u4E8C\u7EF4\u7801\u5B8C\u6210 Google \u5B98\u65B9\u9A8C\u8BC1\u3002";
+    statusEl.textContent = "\uD83D\uDCF1 \u70B9\u51FB\u540E\u5C06\u7528\u72EC\u7ACB iPhone \u6307\u7EB9\u6253\u5F00 Google \u5B98\u65B9\u624B\u673A\u9A8C\u8BC1\u9875\u3002";
     btn.textContent = "\uD83D\uDCF1 \u6A21\u62DF\u624B\u673A\u626B\u7801\u5E76\u7EE7\u7EED";
     btn.onclick = () => openMobileVerification();
-    rpcBtn.style.display = "block";
-    rpcBtn.onclick = () => { isRunning = true; runDowngrade(true); };
   }
 
   else if (isShortUrlPage) {
@@ -330,35 +316,6 @@
     const st = setInterval(() => { if (autoSelectSms()) clearInterval(st); }, 800);
   }
 
-  function extractPageParams() {
-    const html = document.documentElement.innerHTML;
-    let at = "", dsh = "", tl = "";
-
-    const atM = html.match(/"SNlM0e"\s*:\s*"([^"]+)"/) || html.match(/SNlM0e\\x22:\\x22([^\\]+)/);
-    if (atM) at = atM[1];
-
-    const dshM = html.match(/"Qzxixc"\s*:\s*"([^"]+)"/) || html.match(/Qzxixc\\x22:\\x22([^\\]+)/) || html.match(/dsh=([A-Za-z0-9_.-]{10,})/);
-    if (dshM) dsh = dshM[1];
-
-    const tlM = html.match(/"tl"\s*:\s*"([^"]{5,})"/) || html.match(/tl\\x22:\\x22([^\\]{5,}?)\\x22/) || html.match(/ADG-[A-Za-z0-9_-]+/);
-    if (tlM) tl = tlM[1] || tlM[0];
-
-    if (!tl) { const m = html.match(/tl=([A-Za-z0-9_.-]{5,})/); if (m) tl = m[1]; }
-
-    try {
-      const u = new URL(location.href);
-      if (!tl) { const t = u.searchParams.get("tl"); if (t) tl = t; }
-      if (!dsh) { const d = u.searchParams.get("dsh"); if (d) dsh = d; }
-      if (!tl) {
-        const cont = u.searchParams.get("continue") || "";
-        const cm = cont.match(/[?&]tl=([^&]+)/);
-        if (cm) tl = decodeURIComponent(cm[1]);
-      }
-    } catch (e) {}
-
-    return { at, dsh, tl };
-  }
-
   async function openMobileVerification() {
     const text = (document.body.innerText || "") + "\n" + document.documentElement.innerHTML;
     const m = text.match(/g\.co\/verify\/[A-Za-z0-9_-]+/);
@@ -420,145 +377,4 @@
     return false;
   }
 
-  function buildDirectTarget() {
-    const here = new URL(location.href);
-    const cont = here.searchParams.get("continue") || "";
-
-    try {
-      if (cont) {
-        const next = new URL(cont);
-        if (next.hostname === "accounts.google.com" && next.pathname.includes("/uplevelingstep/")) {
-          next.searchParams.delete("idv_xdevice");
-          if (!next.searchParams.has("authuser") || next.searchParams.get("authuser") === "") {
-            next.searchParams.set("authuser", "0");
-          }
-          next.searchParams.set("idv_xdevice", "1");
-          return next.toString();
-        }
-      }
-    } catch (e) {}
-
-    const fallback = new URL(location.href.replace("/challenge/iap/qrcode", "/challenge/iap"));
-    fallback.searchParams.delete("idv_xdevice");
-    if (!fallback.searchParams.has("authuser") || fallback.searchParams.get("authuser") === "") {
-      fallback.searchParams.set("authuser", "0");
-    }
-    fallback.searchParams.set("idv_xdevice", "1");
-    return fallback.toString();
-  }
-
-  async function navigateDeviceDirect(manual) {
-    try {
-      const saved = await chrome.storage.local.get(DIRECT_PENDING_KEY);
-      const pendingAt = Number(saved && saved[DIRECT_PENDING_KEY]) || 0;
-      if (!manual && pendingAt && Date.now() - pendingAt < DIRECT_PENDING_TTL) {
-        await chrome.storage.local.remove(DIRECT_PENDING_KEY);
-        lastError = "设备伪装直达已被 Google 弹回二维码页";
-        clog("ERROR: " + lastError);
-        statusEl.textContent = "\u274C " + lastError + "。旧 RPC 也已停用；请改用手机继续当前 Google 验证流程。";
-        btn.disabled = false;
-        btn.textContent = "\u26A1 \u518D\u8BD5\u4E00\u6B21\u76F4\u8FBE";
-        return false;
-      }
-
-      const target = buildDirectTarget();
-      await chrome.storage.local.set({ [DIRECT_PENDING_KEY]: Date.now() });
-      clog("设备伪装直达: 已补 authuser=0 和 idv_xdevice=1");
-      statusEl.textContent = "\u2705 \u6B63\u5728\u4F7F\u7528\u8BBE\u5907\u4F2A\u88C5\u76F4\u8FBE\u77ED\u4FE1\u9009\u62E9\u9875...";
-      btn.disabled = true;
-      location.replace(target);
-      return true;
-    } catch (e) {
-      lastError = "无法构造设备伪装直达地址: " + e.message;
-      clog("ERROR: " + lastError);
-      statusEl.textContent = "\u274C " + lastError;
-      btn.disabled = false;
-      return false;
-    }
-  }
-
-  async function extractQrUrlFromPage() {
-    if ("BarcodeDetector" in window) {
-      const detector = new BarcodeDetector({ formats: ["qr_code"] });
-      for (const el of document.querySelectorAll("img, canvas")) {
-        try {
-          if (el.clientWidth > 80 && el.clientHeight > 80) {
-            const c = document.createElement("canvas");
-            c.width = el.naturalWidth || el.clientWidth || 300;
-            c.height = el.naturalHeight || el.clientHeight || 300;
-            const ctx = c.getContext("2d");
-            ctx.fillStyle = "#fff";
-            ctx.fillRect(0, 0, c.width, c.height);
-            ctx.drawImage(el, 0, 0, c.width, c.height);
-            const codes = await detector.detect(c);
-            if (codes && codes.length > 0 && codes[0].rawValue) return codes[0].rawValue;
-          }
-        } catch (e) {}
-      }
-    }
-    const bodyText = document.body.innerText || "";
-    const sm = bodyText.match(/g\.co\/verify\/[A-Za-z0-9_-]+/);
-    if (sm) return "https://" + sm[0];
-    const html = document.documentElement.innerHTML;
-    const hm = html.match(/https:\/\/accounts\.google\.com\/devicephoneverification\/begin\?[^"'\s<>]+/);
-    if (hm) return hm[0].replace(/\\u003d/g, "=").replace(/\\u0026/g, "&");
-    const qrEl = document.querySelector("[data-qr-url], [data-url]");
-    if (qrEl) {
-      const u = qrEl.getAttribute("data-qr-url") || qrEl.getAttribute("data-url");
-      if (u && (u.includes("g.co") || u.includes("devicephoneverification"))) return u;
-    }
-    throw new Error("\u672A\u80FD\u8BC6\u522B\u4E8C\u7EF4\u7801");
-  }
-
-  async function runDowngrade(isManual, preExtractedUrl) {
-    try {
-      btn.disabled = true;
-      btn.textContent = "\u6B63\u5728\u8BC6\u522B\u5E76\u6CE8\u5165...";
-      const qrUrl = preExtractedUrl || (await extractQrUrlFromPage());
-      clog("已识别二维码: " + (qrUrl.includes("g.co") ? "g.co短链" : "直链"));
-
-      let fullUrl = "";
-      const html = document.documentElement.innerHTML;
-      const hm = html.match(/https:\/\/accounts\.google\.com\/devicephoneverification\/begin\?[^"'\s<>]+/);
-      if (hm) fullUrl = hm[0].replace(/\\u003d/g, "=").replace(/\\u0026/g, "&");
-
-      const pageParams = extractPageParams();
-      statusEl.textContent = "\u2705 \u5DF2\u8BC6\u522B\u4E8C\u7EF4\u7801\uFF0C\u6B63\u5728\u540E\u53F0\u6CE8\u5165 [3,null,4]...";
-
-      const res = await chrome.runtime.sendMessage({
-        action: "downgradeQr",
-        qrUrl,
-        fullUrl,
-        pageUrl: location.href,
-        pageTl: pageParams.tl,
-        pageDsh: pageParams.dsh,
-        pageAt: pageParams.at
-      });
-
-      if (!res || !res.ok) {
-        const why = res && res.error ? res.error : "后台请求失败";
-        clog("旧 RPC 不可用: " + why);
-        lastError = why;
-        statusEl.textContent = "\u274C " + why + "\u3002\u8BF7\u7528\u624B\u673A\u626B\u63CF\u5F53\u524D\u4E8C\u7EF4\u7801\u7EE7\u7EED\u5B98\u65B9\u9A8C\u8BC1\u3002";
-        btn.disabled = false;
-        btn.textContent = "\u5B9E\u9A8C\uFF1A\u8BBE\u5907\u4F2A\u88C5\u76F4\u8FBE\uFF08\u53EF\u80FD\u88AB\u5F39\u56DE\uFF09";
-        return;
-      }
-
-      const hasMarker = typeof res.ydResp === "string" && res.ydResp.includes("[3,null,4]");
-      if (!hasMarker) {
-        statusEl.textContent = "\u26A0\uFE0F \u670D\u52A1\u7AEF\u8FD4\u56DE\u672A\u5305\u542B [3,null,4]\uFF0C\u5C1D\u8BD5\u7EE7\u7EED\u8DF3\u8F6C...";
-      } else {
-        statusEl.textContent = "\u2705 [3,null,4] \u6CE8\u5165\u6210\u529F\uFF01\u6B63\u5728\u8DF3\u8F6C...";
-      }
-
-      location.replace(buildDirectTarget());
-    } catch (e) {
-      lastError = e.message;
-      clog("ERROR: " + e.message);
-      statusEl.textContent = "\u274C Error: " + e.message;
-      btn.disabled = false;
-      btn.textContent = "\u91CD\u8BD5\u4E00\u952E\u964D\u7EA7";
-    }
-  }
 })();
