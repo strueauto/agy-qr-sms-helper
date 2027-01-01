@@ -1,11 +1,12 @@
 /**
- * agy-qr-sms-helper - Content Script v2.9.1
+ * agy-qr-sms-helper - Content Script v2.9.2
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT License, Copyright (c) 2026 havenicec)
  * v2.5.1: 新增「复制诊断日志」按钮，方便用户一键复制脱敏日志反馈给作者。
  * v2.6.0: 旧 RPC 被拒时改走「设备伪装直达」，并防止被弹回二维码后无限重试。
  * v2.7.0: 模拟手机打开 g.co 验证短链，在 iPhone 指纹下自动继续 Google 手机验证。
  * v2.8.0: 截获 Google 生成的 sms: URI，显示并一键复制接收号码与验证内容。
  * v2.9.0: 删除已停用的旧 RPC 与设备直达遗留代码。
+ * v2.9.2: 修复剪贴板复制，并支持拖动、边界约束和记忆悬浮框位置。
  */
 (() => {
   const isCloudConsole = location.hostname === "console.cloud.google.com";
@@ -15,6 +16,7 @@
   const isMobileVerifyPage = location.hostname === "accounts.google.com" &&
     (location.pathname.includes("/devicephoneverification/") || location.pathname.includes("/DevicePhoneVerificationUi/"));
   const SMS_CAPTURE_KEY = "capturedSmsV1";
+  const PANEL_POS_KEY = "panelPositionV1";
 
   if (!isCloudConsole && !isQrPage && !isSelectionPage && !isShortUrlPage && !isMobileVerifyPage) return;
 
@@ -23,8 +25,15 @@
   panel.style.cssText = "position:fixed;bottom:20px;right:20px;z-index:2147483647;background:linear-gradient(135deg,#1a73e8,#1557b0);color:#fff;padding:14px 16px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,0.3);font-family:system-ui,-apple-system,sans-serif;font-size:13px;display:flex;flex-direction:column;gap:8px;min-width:260px;max-width:340px;";
 
   const title = document.createElement("div");
-  title.style.cssText = "font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;";
-  title.textContent = "\u26A1 agy-qr-sms-helper v2.9.1";
+  title.style.cssText = "font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:move;user-select:none;touch-action:none;";
+  title.title = "拖动移动悬浮框，双击恢复右下角";
+  title.setAttribute("aria-label", "拖动移动悬浮框，双击恢复右下角");
+  const titleText = document.createElement("span");
+  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.2";
+  const dragHint = document.createElement("span");
+  dragHint.textContent = "\u283f \u62D6\u52A8";
+  dragHint.style.cssText = "font-size:10px;font-weight:500;opacity:0.7;white-space:nowrap;";
+  title.append(titleText, dragHint);
   panel.appendChild(title);
 
   const statusEl = document.createElement("div");
@@ -73,6 +82,71 @@
   logBtn.textContent = "📋 复制诊断日志（反馈用）";
   panel.appendChild(logBtn);
 
+  function clampPanelPosition(left, top) {
+    const margin = 8;
+    const rect = panel.getBoundingClientRect();
+    return {
+      left: Math.max(margin, Math.min(left, window.innerWidth - rect.width - margin)),
+      top: Math.max(margin, Math.min(top, window.innerHeight - rect.height - margin))
+    };
+  }
+
+  function setPanelPosition(left, top) {
+    const pos = clampPanelPosition(left, top);
+    panel.style.left = pos.left + "px";
+    panel.style.top = pos.top + "px";
+    panel.style.right = "auto";
+    panel.style.bottom = "auto";
+  }
+
+  function resetPanelPosition() {
+    panel.style.left = "";
+    panel.style.top = "";
+    panel.style.right = "20px";
+    panel.style.bottom = "20px";
+    chrome.storage.local.remove(PANEL_POS_KEY).catch(() => {});
+  }
+
+  chrome.storage.local.get(PANEL_POS_KEY).then(saved => {
+    const pos = saved && saved[PANEL_POS_KEY];
+    if (pos && Number.isFinite(pos.left) && Number.isFinite(pos.top)) {
+      requestAnimationFrame(() => setPanelPosition(pos.left, pos.top));
+    }
+  }).catch(() => {});
+
+  let dragState = null;
+  title.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || (event.target && event.target.closest && event.target.closest("button"))) return;
+    const rect = panel.getBoundingClientRect();
+    dragState = {
+      pointerId: event.pointerId,
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top
+    };
+    try { title.setPointerCapture(event.pointerId); } catch (e) {}
+    event.preventDefault();
+  });
+  title.addEventListener("pointermove", event => {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+    setPanelPosition(event.clientX - dragState.offsetX, event.clientY - dragState.offsetY);
+  });
+  function finishPanelDrag(event) {
+    if (!dragState || (event && event.pointerId !== dragState.pointerId)) return;
+    dragState = null;
+    const rect = panel.getBoundingClientRect();
+    chrome.storage.local.set({
+      [PANEL_POS_KEY]: { left: Math.round(rect.left), top: Math.round(rect.top) }
+    }).catch(() => {});
+  }
+  title.addEventListener("pointerup", finishPanelDrag);
+  title.addEventListener("pointercancel", finishPanelDrag);
+  title.addEventListener("dblclick", resetPanelPosition);
+  window.addEventListener("resize", () => {
+    if (panel.style.left && panel.style.top) {
+      setPanelPosition(parseFloat(panel.style.left), parseFloat(panel.style.top));
+    }
+  });
+
   async function copyDiag() {
     let bgLogs = "";
     try {
@@ -82,7 +156,7 @@
 
     const report = [
       "=== agy-qr-sms-helper 诊断日志 ===",
-      "版本: v2.9.1",
+      "版本: v2.9.2",
       "时间: " + new Date().toISOString(),
       "页面: " + location.pathname,
       "域名: " + location.hostname,
@@ -142,19 +216,58 @@
     return { recipient, body };
   }
 
-  async function copyText(value, label) {
+  function legacyCopyText(value) {
+    const ta = document.createElement("textarea");
+    ta.value = value;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;";
+    (document.body || document.documentElement).appendChild(ta);
+    const previousFocus = document.activeElement;
     try {
-      await navigator.clipboard.writeText(value);
-    } catch (e) {
-      const ta = document.createElement("textarea");
-      ta.value = value;
-      ta.style.cssText = "position:fixed;left:-9999px;top:0;";
-      document.body.appendChild(ta);
+      ta.focus({ preventScroll: true });
       ta.select();
-      try { document.execCommand("copy"); } catch (_) {}
+      ta.setSelectionRange(0, value.length);
+      return document.execCommand("copy");
+    } catch (e) {
+      return false;
+    } finally {
       ta.remove();
+      if (previousFocus && typeof previousFocus.focus === "function") {
+        try { previousFocus.focus({ preventScroll: true }); } catch (e) {}
+      }
     }
-    statusEl.textContent = "📋 已复制：" + label;
+  }
+
+  function showManualCopy(value, label) {
+    const old = document.getElementById("gqr-manual-copy");
+    if (old) old.remove();
+    const ta = document.createElement("textarea");
+    ta.id = "gqr-manual-copy";
+    ta.value = value;
+    ta.style.cssText = "position:fixed;z-index:2147483647;left:8px;bottom:8px;width:min(460px,calc(100vw - 16px));height:180px;font-size:12px;background:#fff;color:#111;border:2px solid #1a73e8;border-radius:8px;padding:10px;";
+    (document.body || document.documentElement).appendChild(ta);
+    ta.focus();
+    ta.select();
+    statusEl.textContent = "⚠️ 自动复制失败，已选中「" + label + "」；请按 Ctrl+C / ⌘C 复制，文本框 30 秒后关闭。";
+    setTimeout(() => ta.remove(), 30000);
+  }
+
+  async function copyText(value, label) {
+    // execCommand 必须先在用户点击调用栈内同步执行，成功时不需要等待权限请求。
+    let copied = legacyCopyText(value);
+    if (!copied && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(value);
+        copied = true;
+      } catch (e) {}
+    }
+    if (copied) {
+      statusEl.textContent = "📋 已复制：" + label + "，现在可以粘贴。";
+      statusEl.dataset.copyState = "success";
+    } else {
+      statusEl.dataset.copyState = "manual";
+      showManualCopy(value, label);
+    }
   }
 
   function renderCapturedSms(data) {
