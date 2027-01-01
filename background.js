@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Background Service Worker v2.9.2
+ * agy-qr-sms-helper - Background Service Worker v2.9.3
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT, havenicec)
  *
  * v2.9.0 removes the obsolete downgrade RPC flow.
@@ -69,6 +69,23 @@ chrome.runtime.onInstalled.addListener(setupRules);
 chrome.runtime.onStartup.addListener(setupRules);
 setupRules();
 
+function isAllowedInIncognito() {
+  return new Promise(resolve => {
+    try {
+      if (!chrome.extension || typeof chrome.extension.isAllowedIncognitoAccess !== "function") {
+        resolve(false);
+        return;
+      }
+      const maybePromise = chrome.extension.isAllowedIncognitoAccess(allowed => resolve(Boolean(allowed)));
+      if (maybePromise && typeof maybePromise.then === "function") {
+        maybePromise.then(allowed => resolve(Boolean(allowed))).catch(() => resolve(false));
+      }
+    } catch (e) {
+      resolve(false);
+    }
+  });
+}
+
 chrome.action.onClicked.addListener(async tab => {
   await chrome.storage.local.set({ autoRunEnabled: true, autoRunStartedAt: Date.now() });
   if (tab && tab.id && tab.url && !tab.url.startsWith("chrome://") && !tab.url.startsWith("edge://")) {
@@ -85,11 +102,30 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({ ok: false, error: "无效的手机验证短链" });
       return true;
     }
-    dlog("打开手机验证短链");
-    chrome.tabs.create({ url, active: true }).then(tab => {
-      sendResponse({ ok: true, tabId: tab.id });
-    }).catch(err => {
-      sendResponse({ ok: false, error: String(err && err.message ? err.message : err) });
+    isAllowedInIncognito().then(allowed => {
+      if (!allowed) {
+        sendResponse({
+          ok: false,
+          code: "INCOGNITO_NOT_ALLOWED",
+          error: "请先在 chrome://extensions/ → 本扩展“详情”→ 开启“在无痕模式下启用”，然后重新加载扩展"
+        });
+        return;
+      }
+      dlog("在无痕窗口打开手机验证短链");
+      chrome.windows.create({
+        url,
+        incognito: true,
+        focused: true,
+        type: "normal"
+      }).then(win => {
+        sendResponse({ ok: true, windowId: win.id, tabId: win.tabs && win.tabs[0] ? win.tabs[0].id : null });
+      }).catch(err => {
+        sendResponse({
+          ok: false,
+          code: "INCOGNITO_WINDOW_FAILED",
+          error: "无法创建无痕窗口: " + String(err && err.message ? err.message : err)
+        });
+      });
     });
     return true;
   }

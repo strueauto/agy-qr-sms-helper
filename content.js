@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Content Script v2.9.2
+ * agy-qr-sms-helper - Content Script v2.9.3
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT License, Copyright (c) 2026 havenicec)
  * v2.5.1: 新增「复制诊断日志」按钮，方便用户一键复制脱敏日志反馈给作者。
  * v2.6.0: 旧 RPC 被拒时改走「设备伪装直达」，并防止被弹回二维码后无限重试。
@@ -7,6 +7,7 @@
  * v2.8.0: 截获 Google 生成的 sms: URI，显示并一键复制接收号码与验证内容。
  * v2.9.0: 删除已停用的旧 RPC 与设备直达遗留代码。
  * v2.9.2: 修复剪贴板复制，并支持拖动、边界约束和记忆悬浮框位置。
+ * v2.9.3: 手机扫码跳转改为独立无痕窗口。
  */
 (() => {
   const isCloudConsole = location.hostname === "console.cloud.google.com";
@@ -29,7 +30,7 @@
   title.title = "拖动移动悬浮框，双击恢复右下角";
   title.setAttribute("aria-label", "拖动移动悬浮框，双击恢复右下角");
   const titleText = document.createElement("span");
-  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.2";
+  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.3";
   const dragHint = document.createElement("span");
   dragHint.textContent = "\u283f \u62D6\u52A8";
   dragHint.style.cssText = "font-size:10px;font-weight:500;opacity:0.7;white-space:nowrap;";
@@ -156,7 +157,7 @@
 
     const report = [
       "=== agy-qr-sms-helper 诊断日志 ===",
-      "版本: v2.9.2",
+      "版本: v2.9.3",
       "时间: " + new Date().toISOString(),
       "页面: " + location.pathname,
       "域名: " + location.hostname,
@@ -348,8 +349,8 @@
   }
 
   else if (isQrPage) {
-    statusEl.textContent = "\uD83D\uDCF1 \u70B9\u51FB\u540E\u5C06\u7528\u72EC\u7ACB iPhone \u6307\u7EB9\u6253\u5F00 Google \u5B98\u65B9\u624B\u673A\u9A8C\u8BC1\u9875\u3002";
-    btn.textContent = "\uD83D\uDCF1 \u6A21\u62DF\u624B\u673A\u626B\u7801\u5E76\u7EE7\u7EED";
+    statusEl.textContent = "\uD83D\uDD76 \u70B9\u51FB\u540E\u5C06\u5728\u72EC\u7ACB\u65E0\u75D5\u7A97\u53E3\u6253\u5F00 Google \u5B98\u65B9\u624B\u673A\u9A8C\u8BC1\u9875\u3002";
+    btn.textContent = "\uD83D\uDD76 \u65E0\u75D5\u6A21\u62DF\u624B\u673A\u626B\u7801";
     btn.onclick = () => openMobileVerification();
   }
 
@@ -444,7 +445,7 @@
     lastHandledSmsUri = "";
     smsResult.style.display = "none";
     btn.disabled = true;
-    statusEl.textContent = "\uD83D\uDCF1 \u6B63\u5728\u65B0\u6807\u7B7E\u9875\u4EE5 iPhone \u8BBE\u5907\u6253\u5F00\u9A8C\u8BC1\u94FE\u63A5...";
+    statusEl.textContent = "\uD83D\uDD76 \u6B63\u5728\u521B\u5EFA\u72EC\u7ACB\u65E0\u75D5\u7A97\u53E3\u5E76\u6253\u5F00\u9A8C\u8BC1\u94FE\u63A5...";
     const res = await chrome.runtime.sendMessage({ action: "openMobileVerify", url });
     if (!res || !res.ok) {
       lastError = "无法打开手机验证页: " + (res && res.error ? res.error : "后台无响应");
@@ -454,7 +455,7 @@
       return;
     }
     clog("已打开手机扫码验证短链");
-    statusEl.textContent = "\u2705 \u5DF2\u6253\u5F00\u65B0\u6807\u7B7E\u9875\uFF0C\u6A21\u62DF\u624B\u673A\u626B\u7801\u3002\u8BF7\u5728\u65B0\u6807\u7B7E\u9875\u7EE7\u7EED\u3002";
+    statusEl.textContent = "\u2705 \u5DF2\u5728\u72EC\u7ACB\u65E0\u75D5\u7A97\u53E3\u6A21\u62DF\u624B\u673A\u626B\u7801\uFF0C\u8BF7\u5728\u8BE5\u7A97\u53E3\u7EE7\u7EED\u3002";
   }
 
   function findGoogleSmsButton() {
