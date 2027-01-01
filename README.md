@@ -5,7 +5,7 @@
 
 > 项目：`agy-qr-sms-helper`  
 > 作者：映真 STRUE / `@StrueAuto`  
-> 当前版本：**v2.9.3**
+> 当前版本：**v2.9.4**
 
 ## 功能
 
@@ -43,7 +43,7 @@
 
 ### 下载发布包
 
-[下载 agy-qr-sms-helper v2.9.0](https://github.com/strueauto/agy-qr-sms-helper/releases/latest)
+[下载 agy-qr-sms-helper v2.9.4](https://github.com/strueauto/agy-qr-sms-helper/releases/latest)
 
 1. 解压 ZIP。
 2. 打开 `chrome://extensions/`。
@@ -64,7 +64,7 @@
 
 1. 点击工具栏中的 Google 验证助手。
 2. 进入 Google 二维码验证页面。
-3. 确认面板标题为 **agy-qr-sms-helper v2.9.3**。
+3. 确认面板标题为 **agy-qr-sms-helper v2.9.4**。
 4. 点击“🕶 无痕模拟手机扫码”。
 5. 独立无痕窗口会进入 Google 官方手机验证。
 6. 页面出现“发送短信”时，插件阻止系统“信息”接管并读取参数。
@@ -79,6 +79,7 @@
 2. 找到 agy-qr-sms-helper，点击“详情”。
 3. 开启“在无痕模式下启用”。
 4. 返回扩展管理页点击“重新加载”。
+5. **完全退出并重新打开 Chrome**；Chrome 会明确提示无痕权限更改需重启后生效。
 
 未开启时，插件不会偷偷退回普通窗口，而是提示开启该权限。无痕窗口与正常 Chrome 的 Cookie 隔离；如果手机验证页要求登录，需要在该无痕窗口登录用于验证的辅助 Google 账号。
 
@@ -107,7 +108,7 @@ AgentPhone 或手机号码是发送端；Google 生成的接收号码必须填�
 
 ### 诊断仍显示旧版本
 
-说明 Chrome 加载的是另一个旧目录。在 `chrome://extensions/` 移除旧卡片，重新加载当前项目根目录。
+说明当前标签页仍保留旧内容脚本。v2.9.4 在重新加载扩展后会自动替换仍打开页面中的脚本，并把版本更新为 v2.9.4；如果看到“扩展已更新，当前页面脚本已失效”，请关闭该页并从 Antigravity 重新打开验证入口。若仍显示更早版本，在 `chrome://extensions/` 移除旧卡片，重新加载当前项目根目录。
 
 ### `/initiate` 直接进入 `/error?...&et=5`
 
@@ -120,9 +121,10 @@ AgentPhone 或手机号码是发送端；Google 生成的接收号码必须填�
 ### 面板没有出现复制按钮
 
 1. 确认页面已经出现“发送短信”。
-2. 重新加载扩展和验证页。
-3. 检查控制台或扩展错误。
-4. 如果 Google 更换了短信 URI 格式，需要更新解析器。
+2. 确认面板标题为 v2.9.4；刚开启无痕权限时，先完全重启 Chrome。
+3. 重新加载扩展和验证页。
+4. 检查控制台或扩展错误。
+5. 如果 Google 更换了短信 URI 格式，需要更新解析器。
 
 ## 限制
 
@@ -139,9 +141,21 @@ node --check background.js
 node --check content.js
 node --check ua_spoof.js
 jq empty manifest.json
+node --test tests/*.test.js
 ```
 
 ## 更新日志
+
+### v2.9.4
+
+- 扩展重新加载后自动向仍打开的 Google 验证页和 Cloud Console 页重新注入当前脚本。
+- 旧内容脚本上下文失效时，面板会明确提示关闭页面并从 Antigravity 重新打开，不再静默无响应。
+- 手机验证页在号码生成前先显示两处“等待 Google 生成…”，收到 `sms:` 后原地替换为号码与正文。
+- 不再只识别中文/英文短信按钮；会把 `Stuur SMS` 等含 SMS 的本地化按钮识别为发短信入口。
+- 扩展 MAIN-world 拦截：覆盖隐藏/脱离 DOM 的链接点击、iframe `src`、iframe `contentWindow.location`、表单 `action/submit`、`setAttribute` 与 `dispatchEvent`。
+- 后台监听标签页 `pendingUrl/url` 中的 `sms:` 作为兜底；诊断日志会显示钩子版本和最近识别到的外部协议来源（不记录短信正文）。
+- 补上“无痕权限更改必须完全重启 Chrome 才生效”的说明。
+- 增加内容脚本失效、短信展示和后台重新注入的回归测试。
 
 ### v2.9.3
 

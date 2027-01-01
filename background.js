@@ -1,17 +1,24 @@
 /**
- * agy-qr-sms-helper - Background Service Worker v2.9.3
+ * agy-qr-sms-helper - Background Service Worker v2.9.4
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT, havenicec)
  *
  * v2.9.0 removes the obsolete downgrade RPC flow.
  * Active flow: simulate an iPhone QR scan, enter Google's official mobile
  * verification page, then intercept the sms: URI in the page/Main world.
+ * v2.9.4 re-injects the current scripts into tabs left open after an extension
+ * reload, replacing their invalidated content-script context.
  */
 const IPAD_MINI_UA = "Mozilla/5.0 (iPad; CPU OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1";
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
 const CONSOLE_AUTO_URL = "https://console.cloud.google.com/?cloudshell=true&auto_qr_sms=1";
+const CONTENT_URL_PATTERNS = [
+  "https://accounts.google.com/*",
+  "https://console.cloud.google.com/*"
+];
 
 // Local, in-memory diagnostic buffer. Nothing is uploaded.
 const DIAG = [];
+const lastSmsByTab = new Map();
 function dlog(s) {
   const line = "[" + new Date().toISOString().slice(11, 19) + "][bg] " + s;
   DIAG.push(line);
@@ -65,9 +72,57 @@ function setupRules() {
   });
 }
 
-chrome.runtime.onInstalled.addListener(setupRules);
-chrome.runtime.onStartup.addListener(setupRules);
+async function reinjectOpenTabs() {
+  if (!chrome.scripting || typeof chrome.scripting.executeScript !== "function") return;
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({ url: CONTENT_URL_PATTERNS });
+  } catch (e) {
+    return;
+  }
+  let updated = 0;
+  for (const tab of tabs) {
+    if (!tab || !tab.id || tab.discarded) continue;
+    if (!/^https:\/\/(?:accounts\.google\.com|console\.cloud\.google\.com)\//.test(String(tab.url || ""))) continue;
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ["ua_spoof.js"],
+        world: "MAIN"
+      });
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ["content.js"]
+      });
+      updated++;
+    } catch (e) {}
+  }
+  if (updated > 0) dlog("已刷新 " + updated + " 个仍打开的验证页面");
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  setupRules();
+  reinjectOpenTabs();
+});
+chrome.runtime.onStartup.addListener(() => {
+  setupRules();
+  reinjectOpenTabs();
+});
 setupRules();
+
+// 兜底：若 Chrome 在页面脚本之外把标签的待跳转 URL 暴露为 sms:，后台也转给面板。
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  const candidates = [
+    changeInfo && changeInfo.url,
+    changeInfo && changeInfo.pendingUrl,
+    tab && tab.pendingUrl,
+    tab && tab.url
+  ];
+  const uri = candidates.find(value => /^(?:sms|smsto):/i.test(String(value || "")));
+  if (!uri || lastSmsByTab.get(tabId) === uri) return;
+  lastSmsByTab.set(tabId, uri);
+  chrome.tabs.sendMessage(tabId, { action: "smsNavigationCaptured", uri }).catch(() => {});
+});
 
 function isAllowedInIncognito() {
   return new Promise(resolve => {

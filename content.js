@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Content Script v2.9.3
+ * agy-qr-sms-helper - Content Script v2.9.4
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT License, Copyright (c) 2026 havenicec)
  * v2.5.1: 新增「复制诊断日志」按钮，方便用户一键复制脱敏日志反馈给作者。
  * v2.6.0: 旧 RPC 被拒时改走「设备伪装直达」，并防止被弹回二维码后无限重试。
@@ -8,6 +8,7 @@
  * v2.9.0: 删除已停用的旧 RPC 与设备直达遗留代码。
  * v2.9.2: 修复剪贴板复制，并支持拖动、边界约束和记忆悬浮框位置。
  * v2.9.3: 手机扫码跳转改为独立无痕窗口。
+ * v2.9.4: 扩展重新加载后自动恢复页面脚本，并明确提示失效上下文。
  */
 (() => {
   const isCloudConsole = location.hostname === "console.cloud.google.com";
@@ -21,6 +22,10 @@
 
   if (!isCloudConsole && !isQrPage && !isSelectionPage && !isShortUrlPage && !isMobileVerifyPage) return;
 
+  // 重新注入时替换旧面板；旧上下文即使还保留定时器，也不再遮挡新面板。
+  const oldPanel = document.getElementById("gqr-panel");
+  if (oldPanel) oldPanel.remove();
+
   const panel = document.createElement("div");
   panel.id = "gqr-panel";
   panel.style.cssText = "position:fixed;bottom:20px;right:20px;z-index:2147483647;background:linear-gradient(135deg,#1a73e8,#1557b0);color:#fff;padding:14px 16px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,0.3);font-family:system-ui,-apple-system,sans-serif;font-size:13px;display:flex;flex-direction:column;gap:8px;min-width:260px;max-width:340px;";
@@ -30,7 +35,7 @@
   title.title = "拖动移动悬浮框，双击恢复右下角";
   title.setAttribute("aria-label", "拖动移动悬浮框，双击恢复右下角");
   const titleText = document.createElement("span");
-  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.3";
+  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.4";
   const dragHint = document.createElement("span");
   dragHint.textContent = "\u283f \u62D6\u52A8";
   dragHint.style.cssText = "font-size:10px;font-weight:500;opacity:0.7;white-space:nowrap;";
@@ -77,6 +82,30 @@
     cLogs.push("[" + new Date().toISOString().slice(11, 19) + "][ct] " + s);
     if (cLogs.length > 40) cLogs.shift();
   }
+
+  function extensionAlive() {
+    try {
+      return Boolean(chrome && chrome.runtime && chrome.runtime.id);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function markExtensionInvalidated() {
+    lastError = "扩展已更新或重新加载，本页面上下文已失效";
+    clog("ERROR: " + lastError);
+    statusEl.textContent = "❌ 扩展已更新，当前页面脚本已失效。请关闭本页，从 Antigravity 重新打开验证入口；不要继续点击旧面板。";
+    statusEl.dataset.extensionState = "invalidated";
+    btn.disabled = true;
+    btn.textContent = "请重新打开验证入口";
+    smsResult.style.display = "none";
+  }
+
+  const extensionWatchdog = setInterval(() => {
+    if (extensionAlive()) return;
+    clearInterval(extensionWatchdog);
+    markExtensionInvalidated();
+  }, 500);
 
   const logBtn = document.createElement("button");
   logBtn.style.cssText = "background:rgba(255,255,255,0.15);color:#fff;border:1px solid rgba(255,255,255,0.45);padding:6px 10px;border-radius:6px;font-weight:500;cursor:pointer;font-size:12px;";
@@ -157,12 +186,14 @@
 
     const report = [
       "=== agy-qr-sms-helper 诊断日志 ===",
-      "版本: v2.9.3",
+      "版本: v2.9.4",
       "时间: " + new Date().toISOString(),
       "页面: " + location.pathname,
       "域名: " + location.hostname,
       "UA: " + navigator.userAgent,
       "最近错误: " + (lastError || "(无)"),
+      "SMS 钩子: " + (document.documentElement.getAttribute("data-gqr-sms-hook") || "未检测到"),
+      "最近外部协议: " + (document.documentElement.getAttribute("data-gqr-last-external") || "(无)"),
       "--- 内容脚本日志 ---",
       cLogs.join("\n") || "(无)",
       "--- 后台日志 ---",
@@ -276,17 +307,31 @@
     smsPhoneEl.textContent = "接收号码：" + data.recipient;
     smsBodyEl.textContent = "验证内容：" + data.body;
     smsResult.style.display = "block";
+    for (const b of [smsPhoneBtn, smsBodyBtn, smsAllBtn]) b.disabled = false;
     smsPhoneBtn.onclick = () => copyText(data.recipient, "接收号码");
     smsBodyBtn.onclick = () => copyText(data.body, "验证内容");
     smsAllBtn.onclick = () => copyText("接收号码：" + data.recipient + "\n验证内容：" + data.body, "号码和验证内容");
   }
 
+  function renderWaitingSms() {
+    capturedSms = null;
+    smsPhoneEl.textContent = "接收号码：等待 Google 生成…";
+    smsBodyEl.textContent = "验证内容：等待 Google 生成…";
+    smsResult.style.display = "block";
+    for (const b of [smsPhoneBtn, smsBodyBtn, smsAllBtn]) b.disabled = true;
+  }
+
   async function handleCapturedSms(uri) {
+    if (!extensionAlive()) return false;
     const raw = String(uri || "").trim();
     if (!raw || raw === lastHandledSmsUri) return false;
     lastHandledSmsUri = raw;
     const parsed = parseSmsUri(raw);
-    if (!parsed) return false;
+    if (!parsed) {
+      clog("ERROR: 已捕获短信 URI，但接收号码或正文格式无法解析");
+      statusEl.textContent = "⚠️ 已捕获短信参数，但格式无法解析。请复制诊断日志反馈。";
+      return false;
+    }
     const data = { ...parsed, capturedAt: Date.now() };
     renderCapturedSms(data);
     await chrome.storage.local.set({ [SMS_CAPTURE_KEY]: data }).catch(() => {});
@@ -303,6 +348,11 @@
       const detail = event && event.detail;
       handleCapturedSms(typeof detail === "string" ? detail : detail && detail.uri);
     } catch (e) {}
+  });
+  chrome.runtime.onMessage.addListener(message => {
+    if (message && message.action === "smsNavigationCaptured") {
+      handleCapturedSms(message.uri);
+    }
   });
 
   async function restoreCapturedSms() {
@@ -365,6 +415,7 @@
   else if (isMobileVerifyPage) {
     statusEl.textContent = "\uD83D\uDCF1 \u5DF2\u8FDB\u5165\u624B\u673A\u9A8C\u8BC1\u9875\uFF0C\u6B63\u5728\u8BC6\u522B Google \u7684\u5B98\u65B9\u786E\u8BA4\u6309\u94AE...";
     btn.textContent = "\u7EE7\u7EED\u624B\u673A\u9A8C\u8BC1";
+    if (!capturedSms) renderWaitingSms();
     let mobileClicks = 0;
     let smsRequested = false;
     btn.onclick = () => { mobileClicks = 0; clickMobileAction(true); };
@@ -446,7 +497,17 @@
     smsResult.style.display = "none";
     btn.disabled = true;
     statusEl.textContent = "\uD83D\uDD76 \u6B63\u5728\u521B\u5EFA\u72EC\u7ACB\u65E0\u75D5\u7A97\u53E3\u5E76\u6253\u5F00\u9A8C\u8BC1\u94FE\u63A5...";
-    const res = await chrome.runtime.sendMessage({ action: "openMobileVerify", url });
+    if (!extensionAlive()) {
+      markExtensionInvalidated();
+      return;
+    }
+    let res;
+    try {
+      res = await chrome.runtime.sendMessage({ action: "openMobileVerify", url });
+    } catch (e) {
+      markExtensionInvalidated();
+      return;
+    }
     if (!res || !res.ok) {
       lastError = "无法打开手机验证页: " + (res && res.error ? res.error : "后台无响应");
       clog("ERROR: " + lastError);
@@ -459,13 +520,14 @@
   }
 
   function findGoogleSmsButton() {
-    const labels = new Set(["发送短信", "send text message", "send sms", "send a text message"]);
+    // Google 会跟随账号语言本地化按钮；SMS 缩写和中文“短信/简讯”在各语言中较稳定。
+    const smsLabelPattern = /sms|发送短信|发送简讯|傳送簡訊|發送簡訊|發送短信|傳送短信/;
     const candidates = Array.from(document.querySelectorAll("button, a, [role='button'], input[type='submit']"));
     return candidates.find(el => {
       if (el.closest("#gqr-panel") || el.disabled || el.getAttribute("aria-disabled") === "true") return false;
       const label = (el.innerText || el.textContent || el.value || el.getAttribute("aria-label") || "")
         .replace(/\s+/g, " ").trim().toLowerCase();
-      return labels.has(label);
+      return label.length > 0 && label.length <= 80 && smsLabelPattern.test(label);
     }) || null;
   }
 
