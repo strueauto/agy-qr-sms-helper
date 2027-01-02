@@ -374,16 +374,23 @@ test("兼容常见参数别名、SMSTO、分号分隔和整体 URL 编码", asyn
   }
 });
 
-test("Google 页面使用南非荷兰语 Stuur SMS 时仍会触发短信参数", async () => {
+test("检测到 Stuur SMS 时只提示用户点击，插件不会程序化点击", async () => {
   const loaded = loadContentScript({
     pathName: "/devicephoneverification/consent",
     buttonLabels: ["Stuur SMS"]
   });
+  const panel = loaded.document.getElementById("gqr-panel");
   const mobileTimer = loaded.intervals.find(interval => interval.delay === 1200);
   assert.ok(mobileTimer, "mobile verification page should start its polling loop");
 
   await mobileTimer.callback();
   await waitForMicrotasks();
 
-  assert.equal(loaded.buttons[0].clicked, true);
+  assert.equal(loaded.buttons[0].clicked, undefined);
+  const statusText = descendants(panel).map(node => node.textContent).join("\n");
+  assert.match(statusText, /请手动点击.*Stuur SMS/);
+});
+
+test("运行时代码不包含任何程序化 click() 调用", () => {
+  assert.doesNotMatch(contentSource, /\b[a-zA-Z_$][\w$]*\.click\s*\(/);
 });

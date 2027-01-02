@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Main-world Navigator and SMS Capture v2.9.9
+ * agy-qr-sms-helper - Main-world Navigator and SMS Capture v2.9.10
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT, havenicec)
  *
  * v2.9.8:
@@ -20,10 +20,10 @@
     path.includes("/IdvUplevelingUi/");
 
   if (!needsSpoof) return;
-  if (window.__GQR_UA_SPOOF_V299__) return;
-  window.__GQR_UA_SPOOF_V299__ = true;
+  if (window.__GQR_UA_SPOOF_V2910__) return;
+  window.__GQR_UA_SPOOF_V2910__ = true;
   try {
-    document.documentElement.setAttribute("data-gqr-sms-hook", "2.9.9");
+    document.documentElement.setAttribute("data-gqr-sms-hook", "2.9.10");
     document.documentElement.lang = "en";
   } catch (e) {}
 

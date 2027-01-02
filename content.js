@@ -1,9 +1,9 @@
 /**
- * agy-qr-sms-helper - Content Script v2.9.9
+ * agy-qr-sms-helper - Content Script v2.9.10
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT License, Copyright (c) 2026 havenicec)
  * v2.5.1: 新增「复制诊断日志」按钮，方便用户一键复制脱敏日志反馈给作者。
  * v2.6.0: 旧 RPC 被拒时改走「设备伪装直达」，并防止被弹回二维码后无限重试。
- * v2.7.0: 模拟手机打开 g.co 验证短链，在 iPhone 指纹下自动继续 Google 手机验证。
+ * v2.7.0: 模拟手机打开 g.co 验证短链并在 iPhone 指纹下进入 Google 手机验证。
  * v2.8.0: 截获 Google 生成的 sms: URI，显示并一键复制接收号码与验证内容。
  * v2.9.0: 删除已停用的旧 RPC 与设备直达遗留代码。
  * v2.9.2: 修复剪贴板复制，并支持拖动、边界约束和记忆悬浮框位置。
@@ -14,6 +14,7 @@
  * v2.9.7: 英文区域伪装与真实点击提示，保留最小 sms 协议保护。
  * v2.9.8: 在 Location、window.open 与链接跳转边界强制改写 Google hl=en。
  * v2.9.9: 恢复已验证可跳转的 g.co/verify 入口路线。
+ * v2.9.10: 删除全部程序化点击，只提示用户在 Google 原页面手动操作。
  */
 (() => {
   const isCloudConsole = location.hostname === "console.cloud.google.com";
@@ -39,7 +40,7 @@
   title.title = "拖动移动悬浮框，双击恢复右下角";
   title.setAttribute("aria-label", "拖动移动悬浮框，双击恢复右下角");
   const titleText = document.createElement("span");
-  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.9";
+  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.10";
   const dragHint = document.createElement("span");
   dragHint.textContent = "\u283f \u62D6\u52A8";
   dragHint.style.cssText = "font-size:10px;font-weight:500;opacity:0.7;white-space:nowrap;";
@@ -190,7 +191,7 @@
 
     const report = [
       "=== agy-qr-sms-helper 诊断日志 ===",
-      "版本: v2.9.9",
+      "版本: v2.9.10",
       "时间: " + new Date().toISOString(),
       "页面: " + location.pathname,
       "域名: " + location.hostname,
@@ -449,33 +450,9 @@
   if (isMobileVerifyPage) restoreCapturedSms();
 
   if (isCloudConsole) {
-    let shellClicked = false, verifyClicked = false;
-    statusEl.textContent = "\uD83D\uDD04 \u6B63\u5728\u81EA\u52A8\u68C0\u6D4B Cloud Shell Verify \u5F39\u7A97...";
-    btn.textContent = "\u624B\u52A8\u89E6\u53D1 Cloud Shell Verify";
-
-    function findVerifyButton() {
-      for (const el of document.querySelectorAll("button, a, [role='button']")) {
-        const t = (el.textContent || "").trim();
-        if (t === "Verify" || t === "\u9A8C\u8BC1" || t === "Verify account" || t === "\u9A8C\u8BC1\u8D26\u53F7") return el;
-      }
-      return null;
-    }
-
-    function findCloudShellButton() {
-      return document.querySelector('button[aria-label*="Cloud Shell"], button[mattooltip*="Cloud Shell"], [id*="cloudshell-toggle"], [data-prober*="cloudshell"], button[aria-label*="\u6FC0\u6D3B Cloud Shell"], button[aria-label*="Activate Cloud Shell"]');
-    }
-
-    function tryTrigger(forceShell) {
-      const vb = findVerifyButton();
-      if (vb && !verifyClicked) { verifyClicked = true; statusEl.textContent = "\u2705 \u68C0\u6D4B\u5230 Verify\uFF0C\u81EA\u52A8\u70B9\u51FB..."; vb.click(); return true; }
-      const sb = findCloudShellButton();
-      if (sb && (!shellClicked || forceShell)) { shellClicked = true; sb.click(); statusEl.textContent = "\u2705 \u5DF2\u70B9 Cloud Shell\uFF0C\u7B49\u5F85 Verify..."; }
-      return false;
-    }
-
-    btn.onclick = () => { verifyClicked = false; tryTrigger(true); };
-    const t = setInterval(() => { if (tryTrigger(false)) clearInterval(t); }, 1000);
-    setTimeout(() => { if (!verifyClicked) tryTrigger(true); }, 5000);
+    statusEl.textContent = "🖱 插件不会自动点击。请手动打开 Cloud Shell，点击 Verify，再按 Google 提示继续。";
+    btn.style.display = "none";
+    clog("Cloud Console：等待用户手动操作");
   }
 
   else if (isQrPage) {
@@ -485,43 +462,31 @@
   }
 
   else if (isShortUrlPage) {
-    statusEl.textContent = "\uD83D\uDCF1 已打开手机验证短链。Google 要求真实点击 Continue；插件会先尝试一次。";
-    btn.textContent = "\u7EE7\u7EED\u624B\u673A\u9A8C\u8BC1";
-    btn.onclick = () => clickMobileAction(true);
+    statusEl.textContent = "🖱 已打开手机验证短链。请手动点击 Google 页面上的 Continue；插件不会自动点击。";
+    btn.style.display = "none";
     clog("已到达 accounts.google.com/shorturl");
-    setTimeout(() => clickMobileAction(false), 700);
-    setTimeout(() => {
-      if (location.pathname === "/shorturl") {
-        statusEl.textContent = "🖱 Google 要求真实点击：请直接点页面上的 Continue，或聚焦后按回车。";
-        btn.textContent = "聚焦页面 Continue";
-      }
-    }, 1800);
   }
 
   else if (isMobileVerifyPage) {
-    statusEl.textContent = "\uD83D\uDCF1 \u5DF2\u8FDB\u5165\u624B\u673A\u9A8C\u8BC1\u9875\uFF0C\u6B63\u5728\u8BC6\u522B Google \u7684\u5B98\u65B9\u786E\u8BA4\u6309\u94AE...";
-    btn.textContent = "\u7EE7\u7EED\u624B\u673A\u9A8C\u8BC1";
+    statusEl.textContent = "🖱 已进入手机验证页。请按 Google 页面提示手动操作；插件不会自动点击。";
+    btn.style.display = "none";
     if (!capturedSms) renderWaitingSms();
-    let mobileClicks = 0;
-    let smsRequested = false;
-    btn.onclick = () => { mobileClicks = 0; clickMobileAction(true); };
+    let smsPromptShown = false;
     clog("已到达手机验证页: " + location.pathname);
-    const mobileTimer = setInterval(async () => {
-      if (!smsRequested && !capturedSms) {
+    const mobileTimer = setInterval(() => {
+      if (!smsPromptShown && !capturedSms) {
         const sendButton = findGoogleSmsButton();
         if (sendButton) {
-          smsRequested = true;
-          statusEl.textContent = "🔎 已发现「发送短信」，正在拦截 sms: 参数（不会实际发送）...";
-          sendButton.click();
-          return;
+          smsPromptShown = true;
+          const label = (sendButton.innerText || sendButton.textContent || sendButton.value || "")
+            .replace(/\s+/g, " ").trim() || "发送短信";
+          statusEl.textContent = "🖱 请手动点击 Google 页面上的「" + label + "」。插件不会自动点击，只读取响应。";
+          clog("检测到短信按钮，等待用户手动点击");
         }
       }
       if (capturedSms) {
         clearInterval(mobileTimer);
-        return;
       }
-      if (await clickMobileAction(false)) mobileClicks++;
-      if (mobileClicks > 8) clearInterval(mobileTimer);
     }, 1200);
   }
 
@@ -573,35 +538,6 @@
         .replace(/\s+/g, " ").trim().toLowerCase();
       return label.length > 0 && label.length <= 80 && smsLabelPattern.test(label);
     }) || null;
-  }
-
-  function clickMobileAction(manual) {
-    const allowed = new Set([
-      "continue", "next", "verify", "confirm", "allow", "ok", "yes", "yes, continue",
-      "\u7EE7\u7EED", "\u4E0B\u4E00\u6B65", "\u9A8C\u8BC1", "\u786E\u8BA4", "\u5141\u8BB8", "\u597D\u7684",
-      "\u662F\uFF0C\u7EE7\u7EED", "\u662F", "\u7EE7\u7EED\u64CD\u4F5C", "\u9A8C\u8BC1\u5E76\u7EE7\u7EED"
-    ]);
-    const candidates = Array.from(document.querySelectorAll("button, a, [role='button'], input[type='submit']"))
-      .filter(el => !el.closest("#gqr-panel"));
-    for (const el of candidates) {
-      if (el.disabled || el.getAttribute("aria-disabled") === "true") continue;
-      const label = (el.innerText || el.textContent || el.value || el.getAttribute("aria-label") || "")
-        .replace(/\s+/g, " ").trim().toLowerCase();
-      if (!allowed.has(label)) continue;
-      const hrefBefore = location.href;
-      try { el.focus({ preventScroll: true }); } catch (e) {}
-      el.click();
-      clog("手机验证页已点击: " + label);
-      statusEl.textContent = "⏳ 已尝试点击「" + label + "」，等待 Google 下一步...";
-      setTimeout(() => {
-        if (location.href === hrefBefore) {
-          statusEl.textContent = "🖱 Google 要求真实点击：请直接点页面上的「" + label + "」，或聚焦后按回车。";
-        }
-      }, 1200);
-      return true;
-    }
-    if (manual) statusEl.textContent = "未找到可安全点击的 Continue / Verify / 验证按钮，请查看当前页面提示。";
-    return false;
   }
 
 })();
