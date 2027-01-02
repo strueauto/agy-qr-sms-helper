@@ -135,7 +135,7 @@ function waitForMicrotasks() {
 }
 
 function loadContentScript({
-  pathName = "/uplevelingstep/selection",
+  pathName = "/shorturl",
   buttonLabels = []
 } = {}) {
   const document = new FakeDocument();
@@ -298,6 +298,26 @@ test("sms URI 先给正文、后用 number 参数给号码时也能解析", asyn
 
   const nodes = descendants(panel);
   assert.ok(nodes.some(node => node.textContent === "接收号码：+15551234567"));
+  assert.ok(nodes.some(node => node.textContent === "验证内容：Stuur hierdie boodskap. (TEST-CODE)"));
+});
+
+test("sms 主体里的国际号码优先于 query 中的内部 number 标识", async () => {
+  const loaded = loadContentScript({
+    pathName: "/devicephoneverification/verify"
+  });
+  const panel = loaded.document.getElementById("gqr-panel");
+  assert.ok(panel);
+
+  loaded.windowObject.dispatch("message", {
+    data: {
+      type: "GQR_SMS_CAPTURED",
+      uri: "sms:+393202041645?body=Stuur%20hierdie%20boodskap.%20(TEST-CODE)&number=000594001"
+    }
+  });
+  await waitForMicrotasks();
+
+  const nodes = descendants(panel);
+  assert.ok(nodes.some(node => node.textContent === "接收号码：+393202041645"));
   assert.ok(nodes.some(node => node.textContent === "验证内容：Stuur hierdie boodskap. (TEST-CODE)"));
 });
 

@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Content Script v2.9.5
+ * agy-qr-sms-helper - Content Script v2.9.6
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT License, Copyright (c) 2026 havenicec)
  * v2.5.1: 新增「复制诊断日志」按钮，方便用户一键复制脱敏日志反馈给作者。
  * v2.6.0: 旧 RPC 被拒时改走「设备伪装直达」，并防止被弹回二维码后无限重试。
@@ -10,18 +10,18 @@
  * v2.9.3: 手机扫码跳转改为独立无痕窗口。
  * v2.9.4: 扩展重新加载后自动恢复页面脚本，并明确提示失效上下文。
  * v2.9.5: 按参数名兼容新版 sms URI，并记录不含号码/正文的失败结构。
+ * v2.9.6: 国际号码优先于内部 query 标识，并删除已停用的协议兜底。
  */
 (() => {
   const isCloudConsole = location.hostname === "console.cloud.google.com";
   const isQrPage = location.pathname.includes("/challenge/iap/qrcode");
-  const isSelectionPage = location.pathname.includes("/uplevelingstep/selection") || location.pathname.includes("/challenge/iap");
   const isShortUrlPage = location.hostname === "accounts.google.com" && location.pathname === "/shorturl";
   const isMobileVerifyPage = location.hostname === "accounts.google.com" &&
     (location.pathname.includes("/devicephoneverification/") || location.pathname.includes("/DevicePhoneVerificationUi/"));
   const SMS_CAPTURE_KEY = "capturedSmsV1";
   const PANEL_POS_KEY = "panelPositionV1";
 
-  if (!isCloudConsole && !isQrPage && !isSelectionPage && !isShortUrlPage && !isMobileVerifyPage) return;
+  if (!isCloudConsole && !isQrPage && !isShortUrlPage && !isMobileVerifyPage) return;
 
   // 重新注入时替换旧面板；旧上下文即使还保留定时器，也不再遮挡新面板。
   const oldPanel = document.getElementById("gqr-panel");
@@ -36,7 +36,7 @@
   title.title = "拖动移动悬浮框，双击恢复右下角";
   title.setAttribute("aria-label", "拖动移动悬浮框，双击恢复右下角");
   const titleText = document.createElement("span");
-  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.5";
+  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.6";
   const dragHint = document.createElement("span");
   dragHint.textContent = "\u283f \u62D6\u52A8";
   dragHint.style.cssText = "font-size:10px;font-weight:500;opacity:0.7;white-space:nowrap;";
@@ -187,14 +187,13 @@
 
     const report = [
       "=== agy-qr-sms-helper 诊断日志 ===",
-      "版本: v2.9.5",
+      "版本: v2.9.6",
       "时间: " + new Date().toISOString(),
       "页面: " + location.pathname,
       "域名: " + location.hostname,
       "UA: " + navigator.userAgent,
       "最近错误: " + (lastError || "(无)"),
       "SMS 钩子: " + (document.documentElement.getAttribute("data-gqr-sms-hook") || "未检测到"),
-      "最近外部协议: " + (document.documentElement.getAttribute("data-gqr-last-external") || "(无)"),
       "--- 内容脚本日志 ---",
       cLogs.join("\n") || "(无)",
       "--- 后台日志 ---",
@@ -232,6 +231,7 @@
     const match = decoded.match(/\+?[0-9][0-9,\s().-]{4,}[0-9]/);
     if (!match) return "";
     const firstNumber = match[0].split(",")[0].replace(/[^\d+]/g, "");
+    if (/^000/.test(firstNumber)) return "";
     return /^\+?\d{5,15}$/.test(firstNumber) ? firstNumber : "";
   }
 
@@ -285,10 +285,6 @@
     for (const key of bodyKeys) {
       if (!body && params.has(key)) body = params.get(key);
     }
-    for (const key of recipientKeys) {
-      if (!recipient && params.has(key)) recipient = normalizeSmsRecipient(params.get(key));
-    }
-
     // 兼容 SMSTO:+1513...:G-123456、sms:+1513...?body=... 等基础格式。
     let baseRecipient = base;
     let colonBody = "";
@@ -297,7 +293,10 @@
       baseRecipient = base.slice(0, colon);
       colonBody = decodeSmsPart(base.slice(colon + 1), true);
     }
-    if (!recipient) recipient = normalizeSmsRecipient(baseRecipient);
+    recipient = normalizeSmsRecipient(baseRecipient);
+    for (const key of recipientKeys) {
+      if (!recipient && params.has(key)) recipient = normalizeSmsRecipient(params.get(key));
+    }
     if (!body && colonBody) body = colonBody;
 
     // 少数客户端使用 ?Stuur%20... 这种没有 value 名称的裸正文。
@@ -432,11 +431,6 @@
       handleCapturedSms(typeof detail === "string" ? detail : detail && detail.uri);
     } catch (e) {}
   });
-  chrome.runtime.onMessage.addListener(message => {
-    if (message && message.action === "smsNavigationCaptured") {
-      handleCapturedSms(message.uri);
-    }
-  });
 
   async function restoreCapturedSms() {
     try {
@@ -520,48 +514,6 @@
       if (await clickMobileAction(false)) mobileClicks++;
       if (mobileClicks > 8) clearInterval(mobileTimer);
     }, 1200);
-  }
-
-  else if (isSelectionPage) {
-    let optionSelected = false;
-    statusEl.textContent = "\uD83D\uDD04 \u81EA\u52A8\u9009\u62E9\u300C\u77ED\u4FE1 (SMS)\u300D...";
-    btn.textContent = "\u81EA\u52A8\u52FE\u9009\u77ED\u4FE1\u5E76\u4E0B\u4E00\u6B65";
-
-    function autoSelectSms() {
-      const phoneInput = document.querySelector('input[type="tel"], input[autocomplete="tel"], input[name*="phone" i], input[id*="phone" i]');
-      if (phoneInput && phoneInput.offsetParent !== null) {
-        statusEl.textContent = "\uD83C\uDF89 \u5DF2\u5F39\u51FA\u77ED\u4FE1\u624B\u673A\u53F7\u8F93\u5165\u6846\uFF01";
-        btn.style.display = "none";
-        phoneInput.focus();
-        return true;
-      }
-      if (optionSelected) return false;
-      const radios = Array.from(document.querySelectorAll('input[type="radio"], [role="radio"], [data-value]'));
-      let smsTarget = null;
-      for (const r of radios) {
-        const ct = (r.closest("label, li, div")?.textContent || r.getAttribute("aria-label") || "").toLowerCase();
-        if (ct.includes("text message") || ct.includes("sms") || ct.includes("\u77ED\u4FE1") || ct.includes("\u6587\u5B57\u8A0A\u606F")) { smsTarget = r; break; }
-      }
-      if (!smsTarget && radios.length > 0) smsTarget = radios[0];
-      if (smsTarget) {
-        optionSelected = true;
-        smsTarget.click();
-        const pl = smsTarget.closest("label, [role='radio']");
-        if (pl && pl !== smsTarget) pl.click();
-        statusEl.textContent = "\u2705 \u5DF2\u52FE\u9009 SMS\uFF0C\u6B63\u5728\u70B9\u4E0B\u4E00\u6B65...";
-        setTimeout(() => {
-          const nb = Array.from(document.querySelectorAll('button, [role="button"], input[type="submit"]')).find(b => {
-            const t = (b.textContent || b.value || "").trim().toLowerCase();
-            return t === "next" || t === "\u4E0B\u4E00\u6B65" || t === "\u7EE7\u7EED" || t === "continue" || t === "send" || t === "\u53D1\u9001";
-          });
-          if (nb) nb.click();
-        }, 600);
-      }
-      return false;
-    }
-
-    btn.onclick = () => { optionSelected = false; autoSelectSms(); };
-    const st = setInterval(() => { if (autoSelectSms()) clearInterval(st); }, 800);
   }
 
   async function openMobileVerification() {

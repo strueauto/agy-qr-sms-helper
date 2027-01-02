@@ -7,64 +7,39 @@ const vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const spoofSource = fs.readFileSync(path.join(root, "ua_spoof.js"), "utf8");
 
-class Location {}
-
-Object.defineProperty(Location.prototype, "href", {
-  configurable: true,
-  enumerable: true,
-  get() {
-    return this._href || "";
-  },
-  set(value) {
-    this._href = value;
-  }
-});
-
-Location.prototype.assign = function assign(value) {
-  this._href = value;
-};
-
-Location.prototype.replace = function replace(value) {
-  this._href = value;
-};
-
-class HTMLElement {
-  click() {
-    this.nativeClicked = true;
-  }
-}
-
-class HTMLAnchorElement extends HTMLElement {}
-
-class HTMLIFrameElement extends HTMLElement {}
-
-Object.defineProperty(HTMLIFrameElement.prototype, "src", {
-  configurable: true,
-  get() {
-    return this._src;
-  },
-  set(value) {
-    this._src = value;
-  }
-});
-
 class XMLHttpRequest {
-  addEventListener() {}
+  constructor() {
+    this.listeners = new Map();
+    this.responseType = "";
+  }
 
-  send() {}
+  addEventListener(type, listener) {
+    if (!this.listeners.has(type)) this.listeners.set(type, []);
+    this.listeners.get(type).push(listener);
+  }
+
+  send() {
+    this.responseText = ')]}\' [["rpc","sms:+393202041645?body=From%20XHR%20(TEST-XHR)&number=000594001"]]';
+    for (const listener of this.listeners.get("load") || []) listener();
+  }
 }
 
-test("拦截 Google 通过隐藏或脱离 DOM 的链接触发的 sms 协议", () => {
+test("只扫描 fetch 与 XHR 响应中的 sms URI，不再接管浏览器协议入口", async () => {
   const captured = [];
   const posted = [];
-  const documentAttributes = new Map();
+  const attributes = new Map();
   const windowObject = {
-    fetch: async () => ({
-      clone() {
-        return { async text() { return ""; } };
-      }
-    }),
-    open() {},
+    async fetch() {
+      return {
+        clone() {
+          return {
+            async text() {
+              return ')]}\' [["rpc","sms:+393202041645?body=From%20Fetch%20(TEST-FETCH)&number=000594001"]]';
+            }
+          };
+        }
+      };
+    },
     dispatchEvent(event) {
       captured.push(event);
     },
@@ -79,23 +54,13 @@ test("拦截 Google 通过隐藏或脱离 DOM 的链接触发的 sms 协议", ()
         this.detail = init.detail;
       }
     },
-    HTMLAnchorElement,
-    HTMLIFrameElement,
-    HTMLElement,
-    Location,
     TextDecoder,
     XMLHttpRequest,
     document: {
       addEventListener() {},
       documentElement: {
         setAttribute(name, value) {
-          documentAttributes.set(name, value);
-        },
-        removeAttribute(name) {
-          documentAttributes.delete(name);
-        },
-        getAttribute(name) {
-          return documentAttributes.get(name) || null;
+          attributes.set(name, value);
         }
       }
     },
@@ -106,33 +71,20 @@ test("拦截 Google 通过隐藏或脱离 DOM 的链接触发的 sms 协议", ()
     window: windowObject
   };
   context.globalThis = context;
-
   vm.runInNewContext(spoofSource, context, { filename: "ua_spoof.js" });
 
-  const anchor = new HTMLAnchorElement();
-  anchor.tagName = "A";
-  Object.defineProperty(anchor, "href", {
-    configurable: true,
-    writable: true,
-    value: "sms:+15551234567?body=Stuur%20(TEST-CODE)"
-  });
-  anchor.getAttribute = name => name.toLowerCase() === "href" ? anchor.href : null;
-  anchor.click();
+  await windowObject.fetch("/rpc");
+  await new Promise(resolve => setImmediate(resolve));
+  const xhr = new XMLHttpRequest();
+  xhr.send();
 
-  assert.equal(anchor.nativeClicked, undefined);
-  assert.equal(captured.length, 1);
-  assert.equal(captured[0].type, "gqr-sms-captured");
-  assert.equal(captured[0].detail, anchor.href);
-  assert.equal(documentAttributes.get("data-gqr-sms-hook"), "2.9.5");
-  assert.equal(documentAttributes.get("data-gqr-last-external"), "click:sms");
-  assert.equal(posted.length, 1);
-  assert.equal(posted[0].type, "GQR_SMS_CAPTURED");
-  assert.equal(posted[0].uri, anchor.href);
-
-  const iframe = new HTMLIFrameElement();
-  iframe.src = "sms:+15557654321?body=iframe%20(TEST-IFRAME)";
-  assert.equal(iframe._src, undefined);
+  assert.equal(attributes.get("data-gqr-sms-hook"), "2.9.6");
   assert.equal(captured.length, 2);
-  assert.equal(captured[1].detail, "sms:+15557654321?body=iframe%20(TEST-IFRAME)");
+  assert.equal(captured[0].type, "gqr-sms-captured");
+  assert.match(captured[0].detail, /From Fetch/);
+  assert.match(captured[1].detail, /From XHR/);
   assert.equal(posted.length, 2);
+  assert.equal(posted[0].type, "GQR_SMS_CAPTURED");
+  assert.equal(windowObject.HTMLElement, undefined);
+  assert.equal(windowObject.open, undefined);
 });

@@ -5,7 +5,7 @@
 
 > 项目：`agy-qr-sms-helper`  
 > 作者：映真 STRUE / `@StrueAuto`  
-> 当前版本：**v2.9.5**
+> 当前版本：**v2.9.6**
 
 ## 功能
 
@@ -43,7 +43,7 @@
 
 ### 下载发布包
 
-[下载 agy-qr-sms-helper v2.9.5](https://github.com/strueauto/agy-qr-sms-helper/releases/latest)
+[下载 agy-qr-sms-helper v2.9.6](https://github.com/strueauto/agy-qr-sms-helper/releases/latest)
 
 1. 解压 ZIP。
 2. 打开 `chrome://extensions/`。
@@ -64,7 +64,7 @@
 
 1. 点击工具栏中的 Google 验证助手。
 2. 进入 Google 二维码验证页面。
-3. 确认面板标题为 **agy-qr-sms-helper v2.9.5**。
+3. 确认面板标题为 **agy-qr-sms-helper v2.9.6**。
 4. 点击“🕶 无痕模拟手机扫码”。
 5. 独立无痕窗口会进入 Google 官方手机验证。
 6. 页面出现“发送短信”时，插件阻止系统“信息”接管并读取参数。
@@ -108,7 +108,7 @@ AgentPhone 或手机号码是发送端；Google 生成的接收号码必须填�
 
 ### 诊断仍显示旧版本
 
-说明当前标签页仍保留旧内容脚本。v2.9.5 在重新加载扩展后会自动替换仍打开页面中的脚本，并把版本更新为 v2.9.5；如果看到“扩展已更新，当前页面脚本已失效”，请关闭该页并从 Antigravity 重新打开验证入口。若仍显示更早版本，在 `chrome://extensions/` 移除旧卡片，重新加载当前项目根目录。
+说明当前标签页仍保留旧内容脚本。v2.9.6 在重新加载扩展后会自动替换仍打开页面中的脚本，并把版本更新为 v2.9.6；如果看到“扩展已更新，当前页面脚本已失效”，请关闭该页并从 Antigravity 重新打开验证入口。若仍显示更早版本，在 `chrome://extensions/` 移除旧卡片，重新加载当前项目根目录。
 
 ### `/initiate` 直接进入 `/error?...&et=5`
 
@@ -121,7 +121,7 @@ AgentPhone 或手机号码是发送端；Google 生成的接收号码必须填�
 ### 面板没有出现复制按钮
 
 1. 确认页面已经出现“发送短信”。
-2. 确认面板标题为 v2.9.5；刚开启无痕权限时，先完全重启 Chrome。
+2. 确认面板标题为 v2.9.6；刚开启无痕权限时，先完全重启 Chrome。
 3. 重新加载扩展和验证页。
 4. 检查控制台或扩展错误。
 5. 如果 Google 更换了短信 URI 格式，需要更新解析器。
@@ -145,6 +145,15 @@ node --test tests/*.test.js
 ```
 
 ## 更新日志
+
+### v2.9.6
+
+- 修复把 `number=000594001` 内部标识显示成接收号码的问题：`sms:` 主体里的国际号码现在优先于 query 参数，`000...` 标识会被拒绝。
+- 插件直接打开 `accounts.google.com/shorturl?ns=1&sc=...&hl=en`，强制英文，不再沿用账号的 `hl=af`。
+- 删除 `g.co` 权限和对应 DNR 规则，不再先经过一次短链跳转。
+- 删除已失效的 `uplevelingstep/selection` 自动点选逻辑，避免在 QR/自拍选择页误报“已选择 SMS”。
+- 删除 Location、window.open、隐藏链接、iframe、表单、setAttribute、dispatchEvent 等协议钩子，以及后台 tabs URL 兜底。
+- 真实日志已证明短信来自 RPC 响应，因此 MAIN-world 只保留 iPhone/iPad 指纹和 fetch/XHR 响应只读扫描。
 
 ### v2.9.5
 

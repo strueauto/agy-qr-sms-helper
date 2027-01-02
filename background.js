@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Background Service Worker v2.9.5
+ * agy-qr-sms-helper - Background Service Worker v2.9.6
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT, havenicec)
  *
  * v2.9.0 removes the obsolete downgrade RPC flow.
@@ -7,6 +7,7 @@
  * verification page, then intercept the sms: URI in the page/Main world.
  * v2.9.4 re-injects the current scripts into tabs left open after an extension
  * reload, replacing their invalidated content-script context.
+ * v2.9.6 opens accounts.google.com/shorturl directly with hl=en.
  */
 const IPAD_MINI_UA = "Mozilla/5.0 (iPad; CPU OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1";
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
@@ -18,7 +19,6 @@ const CONTENT_URL_PATTERNS = [
 
 // Local, in-memory diagnostic buffer. Nothing is uploaded.
 const DIAG = [];
-const lastSmsByTab = new Map();
 function dlog(s) {
   const line = "[" + new Date().toISOString().slice(11, 19) + "][bg] " + s;
   DIAG.push(line);
@@ -66,7 +66,6 @@ function setupRules() {
       { id: 4, priority: 1, action: { type: "modifyHeaders", requestHeaders: IPAD_HEADERS }, condition: { urlFilter: "||accounts.google.com/_/IdvUplevelingUi/*", resourceTypes: RES_TYPES } },
       { id: 2, priority: 10, action: { type: "modifyHeaders", requestHeaders: IPHONE_HEADERS }, condition: { urlFilter: "||accounts.google.com/devicephoneverification/*", resourceTypes: RES_TYPES } },
       { id: 5, priority: 10, action: { type: "modifyHeaders", requestHeaders: IPHONE_HEADERS }, condition: { urlFilter: "||accounts.google.com/_/DevicePhoneVerificationUi/*", resourceTypes: RES_TYPES } },
-      { id: 6, priority: 10, action: { type: "modifyHeaders", requestHeaders: IPHONE_HEADERS }, condition: { urlFilter: "||g.co/verify/*", resourceTypes: RES_TYPES } },
       { id: 7, priority: 10, action: { type: "modifyHeaders", requestHeaders: IPHONE_HEADERS }, condition: { urlFilter: "||accounts.google.com/shorturl*", resourceTypes: RES_TYPES } }
     ]
   });
@@ -110,20 +109,6 @@ chrome.runtime.onStartup.addListener(() => {
 });
 setupRules();
 
-// 兜底：若 Chrome 在页面脚本之外把标签的待跳转 URL 暴露为 sms:，后台也转给面板。
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  const candidates = [
-    changeInfo && changeInfo.url,
-    changeInfo && changeInfo.pendingUrl,
-    tab && tab.pendingUrl,
-    tab && tab.url
-  ];
-  const uri = candidates.find(value => /^(?:sms|smsto):/i.test(String(value || "")));
-  if (!uri || lastSmsByTab.get(tabId) === uri) return;
-  lastSmsByTab.set(tabId, uri);
-  chrome.tabs.sendMessage(tabId, { action: "smsNavigationCaptured", uri }).catch(() => {});
-});
-
 function isAllowedInIncognito() {
   return new Promise(resolve => {
     try {
@@ -153,10 +138,15 @@ chrome.action.onClicked.addListener(async tab => {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.action === "openMobileVerify") {
     const url = String(msg.url || "");
-    if (!/^https:\/\/g\.co\/verify\/[A-Za-z0-9_-]+$/.test(url)) {
+    const codeMatch = url.match(/^https:\/\/g\.co\/verify\/([A-Za-z0-9_-]+)$/);
+    if (!codeMatch) {
       sendResponse({ ok: false, error: "无效的手机验证短链" });
       return true;
     }
+    const mobileUrl = new URL("https://accounts.google.com/shorturl");
+    mobileUrl.searchParams.set("ns", "1");
+    mobileUrl.searchParams.set("sc", codeMatch[1]);
+    mobileUrl.searchParams.set("hl", "en");
     isAllowedInIncognito().then(allowed => {
       if (!allowed) {
         sendResponse({
@@ -168,7 +158,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       dlog("在无痕窗口打开手机验证短链");
       chrome.windows.create({
-        url,
+        url: mobileUrl.toString(),
         incognito: true,
         focused: true,
         type: "normal"

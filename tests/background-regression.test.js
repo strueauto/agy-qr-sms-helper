@@ -10,15 +10,18 @@ const backgroundSource = fs.readFileSync(path.join(root, "background.js"), "utf8
 test("扩展重载后向仍打开的验证页面重新注入新脚本", async () => {
   const installedListeners = [];
   const startupListeners = [];
-  const tabUpdatedListeners = [];
+  const messageListeners = [];
   const injections = [];
-  const tabMessages = [];
+  const ruleUpdates = [];
+  const windowOptions = [];
   const chrome = {
     action: {
       onClicked: { addListener() {} }
     },
     declarativeNetRequest: {
-      async updateDynamicRules() {}
+      async updateDynamicRules(options) {
+        ruleUpdates.push(options);
+      }
     },
     extension: {
       isAllowedIncognitoAccess(callback) {
@@ -31,7 +34,11 @@ test("扩展重载后向仍打开的验证页面重新注入新脚本", async ()
           installedListeners.push(listener);
         }
       },
-      onMessage: { addListener() {} },
+      onMessage: {
+        addListener(listener) {
+          messageListeners.push(listener);
+        }
+      },
       onStartup: {
         addListener(listener) {
           startupListeners.push(listener);
@@ -49,11 +56,6 @@ test("扩展重载后向仍打开的验证页面重新注入新脚本", async ()
       }
     },
     tabs: {
-      onUpdated: {
-        addListener(listener) {
-          tabUpdatedListeners.push(listener);
-        }
-      },
       async query() {
         return [
           { id: 42, url: "https://accounts.google.com/devicephoneverification/verify" },
@@ -61,13 +63,11 @@ test("扩展重载后向仍打开的验证页面重新注入新脚本", async ()
         ];
       },
       async create() {},
-      async update() {},
-      async sendMessage(tabId, message) {
-        tabMessages.push({ tabId, message });
-      }
+      async update() {}
     },
     windows: {
-      async create() {
+      async create(options) {
+        windowOptions.push(options);
         return { id: 1, tabs: [{ id: 2 }] };
       }
     }
@@ -79,7 +79,8 @@ test("扩展重载后向仍打开的验证页面重新注入新脚本", async ()
     Date,
     Promise,
     setInterval,
-    setTimeout
+    setTimeout,
+    URL
   }, { filename: "background.js" });
 
   assert.equal(installedListeners.length, 1);
@@ -98,17 +99,23 @@ test("扩展重载后向仍打开的验证页面重新注入新脚本", async ()
     ]
   );
 
-  assert.equal(tabUpdatedListeners.length, 1);
-  const smsUri = "sms:+15551234567?body=TEST";
-  tabUpdatedListeners[0](42, { url: smsUri }, { id: 42 });
-  tabUpdatedListeners[0](42, { url: smsUri }, { id: 42 });
-  assert.deepEqual(tabMessages.map(item => ({
-    tabId: item.tabId,
-    action: item.message.action,
-    uri: item.message.uri
-  })), [{
-    tabId: 42,
-    action: "smsNavigationCaptured",
-    uri: smsUri
-  }]);
+  const rules = ruleUpdates.at(-1).addRules;
+  assert.equal(rules.some(rule => rule.condition.urlFilter.includes("g.co/verify")), false);
+  assert.equal(messageListeners.length, 1);
+
+  const response = await new Promise(resolve => {
+    const keepAlive = messageListeners[0](
+      { action: "openMobileVerify", url: "https://g.co/verify/AbC_123" },
+      {},
+      resolve
+    );
+    assert.equal(keepAlive, true);
+  });
+  assert.equal(response.ok, true);
+  assert.equal(windowOptions.length, 1);
+  assert.equal(windowOptions[0].incognito, true);
+  assert.equal(
+    windowOptions[0].url,
+    "https://accounts.google.com/shorturl?ns=1&sc=AbC_123&hl=en"
+  );
 });
