@@ -1,11 +1,12 @@
 /**
- * agy-qr-sms-helper - Main-world Navigator and SMS Capture v2.9.7
+ * agy-qr-sms-helper - Main-world Navigator and SMS Capture v2.9.8
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT, havenicec)
  *
- * v2.9.7:
+ * v2.9.8:
  * 1. iPhone/iPad fingerprint and English locale on Google verification pages.
  * 2. Read-only fetch/XHR response scanning.
- * 3. Minimal sms: guard for Location, window.open and anchor clicks.
+ * 3. Rewrite Google verification targets to hl=en at the navigation boundary.
+ * 4. Minimal sms: guard for Location, window.open and anchor clicks.
  */
 (() => {
   const path = location.pathname;
@@ -19,10 +20,10 @@
     path.includes("/IdvUplevelingUi/");
 
   if (!needsSpoof) return;
-  if (window.__GQR_UA_SPOOF_V297__) return;
-  window.__GQR_UA_SPOOF_V297__ = true;
+  if (window.__GQR_UA_SPOOF_V298__) return;
+  window.__GQR_UA_SPOOF_V298__ = true;
   try {
-    document.documentElement.setAttribute("data-gqr-sms-hook", "2.9.7");
+    document.documentElement.setAttribute("data-gqr-sms-hook", "2.9.8");
     document.documentElement.lang = "en";
   } catch (e) {}
 
@@ -49,6 +50,20 @@
     window.dispatchEvent(new CustomEvent("gqr-sms-captured", { detail: uri }));
     window.postMessage({ type: "GQR_SMS_CAPTURED", uri }, "*");
     return true;
+  };
+
+  const forceEnglishUrl = value => {
+    const raw = String(value || "").trim();
+    if (!raw) return value;
+    try {
+      const url = new URL(raw, location.href || "https://accounts.google.com/");
+      if (/(^|\.)google\.com$/i.test(url.hostname) && url.searchParams.has("hl") &&
+          url.searchParams.get("hl").toLowerCase() !== "en") {
+        url.searchParams.set("hl", "en");
+        return url.toString();
+      }
+    } catch (e) {}
+    return value;
   };
 
   const scanText = value => {
@@ -117,7 +132,7 @@
         get: desc.get,
         set(value) {
           if (emit(value)) return;
-          return desc.set.call(this, value);
+          return desc.set.call(this, forceEnglishUrl(value));
         }
       });
     }
@@ -131,7 +146,7 @@
         writable: true,
         value(value) {
           if (emit(value)) return;
-          return original.call(this, value);
+          return original.call(this, forceEnglishUrl(value));
         }
       });
     } catch (e) {}
@@ -141,7 +156,7 @@
     const originalOpen = window.open;
     window.open = function(url, ...args) {
       if (emit(url)) return null;
-      return originalOpen.call(this, url, ...args);
+      return originalOpen.call(this, forceEnglishUrl(url), ...args);
     };
   } catch (e) {}
 
@@ -154,6 +169,10 @@
         if (String(this && this.tagName || "").toUpperCase() === "A") {
           const target = this.href || (this.getAttribute && this.getAttribute("href")) || "";
           if (emit(target)) return;
+          const englishTarget = forceEnglishUrl(target);
+          if (englishTarget !== target) {
+            try { this.href = englishTarget; } catch (e) {}
+          }
         }
         return originalClick.apply(this, args);
       }
@@ -166,6 +185,13 @@
     if (anchor && emit(anchor.href)) {
       event.preventDefault();
       event.stopImmediatePropagation();
+      return;
+    }
+    if (anchor) {
+      const englishTarget = forceEnglishUrl(anchor.href);
+      if (englishTarget !== anchor.href) {
+        try { anchor.href = englishTarget; } catch (e) {}
+      }
     }
   }, true);
 })();
