@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Background Service Worker v2.9.4
+ * agy-qr-sms-helper - Background Service Worker v2.9.5
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT, havenicec)
  *
  * v2.9.0 removes the obsolete downgrade RPC flow.

@@ -123,7 +123,7 @@ test("拦截 Google 通过隐藏或脱离 DOM 的链接触发的 sms 协议", ()
   assert.equal(captured.length, 1);
   assert.equal(captured[0].type, "gqr-sms-captured");
   assert.equal(captured[0].detail, anchor.href);
-  assert.equal(documentAttributes.get("data-gqr-sms-hook"), "2.9.4");
+  assert.equal(documentAttributes.get("data-gqr-sms-hook"), "2.9.5");
   assert.equal(documentAttributes.get("data-gqr-last-external"), "click:sms");
   assert.equal(posted.length, 1);
   assert.equal(posted[0].type, "GQR_SMS_CAPTURED");

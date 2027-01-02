@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Main-world Navigator and SMS Capture v2.9.4
+ * agy-qr-sms-helper - Main-world Navigator and SMS Capture v2.9.5
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT, havenicec)
  * v2.4: Only spoof on verification paths, skip sign-in pages to avoid "browser unsafe"
  * v2.7: Use iPhone fingerprint for the mobile QR-scan handoff, iPad for upleveling.
@@ -8,7 +8,7 @@
  * v2.9.4: Avoid stacked hooks; intercept hidden/detached link clicks used by Google.
  */
 (() => {
-  if (window.__GQR_UA_SPOOF_V294_FINAL__) return;
+  if (window.__GQR_UA_SPOOF_V295_FINAL__) return;
 
   const path = location.pathname;
   const isMobileScan =
@@ -21,9 +21,9 @@
     path.includes("/IdvUplevelingUi/");
 
   if (!needsSpoof) return;
-  window.__GQR_UA_SPOOF_V294_FINAL__ = true;
+  window.__GQR_UA_SPOOF_V295_FINAL__ = true;
   try {
-    document.documentElement.setAttribute("data-gqr-sms-hook", "2.9.4");
+    document.documentElement.setAttribute("data-gqr-sms-hook", "2.9.5");
     document.documentElement.removeAttribute("data-gqr-last-external");
   } catch (e) {}
 

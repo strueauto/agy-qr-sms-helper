@@ -281,6 +281,79 @@ test("收到完整 sms URI 后直接显示接收号码与验证内容", async ()
   assert.ok(nodes.some(node => node.textContent === "验证内容：Stuur hierdie boodskap. (TEST-CODE)"));
 });
 
+test("sms URI 先给正文、后用 number 参数给号码时也能解析", async () => {
+  const loaded = loadContentScript({
+    pathName: "/devicephoneverification/verify"
+  });
+  const panel = loaded.document.getElementById("gqr-panel");
+  assert.ok(panel);
+
+  loaded.windowObject.dispatch("message", {
+    data: {
+      type: "GQR_SMS_CAPTURED",
+      uri: "sms:?body=Stuur%20hierdie%20boodskap.%20(TEST-CODE)&number=%2B15551234567"
+    }
+  });
+  await waitForMicrotasks();
+
+  const nodes = descendants(panel);
+  assert.ok(nodes.some(node => node.textContent === "接收号码：+15551234567"));
+  assert.ok(nodes.some(node => node.textContent === "验证内容：Stuur hierdie boodskap. (TEST-CODE)"));
+});
+
+test("兼容常见参数别名、SMSTO、分号分隔和整体 URL 编码", async () => {
+  const cases = [
+    {
+      uri: "sms:+1 (555) 123-4567&text=Hello+world",
+      recipient: "+15551234567",
+      body: "Hello world"
+    },
+    {
+      uri: "sms://?message=Meet%20now&recipient=%2B15557654321",
+      recipient: "+15557654321",
+      body: "Meet now"
+    },
+    {
+      uri: "SMSTO:+15550001111:Code%20ABC",
+      recipient: "+15550001111",
+      body: "Code ABC"
+    },
+    {
+      uri: "sms:+15551234567;body=Semi%3Bcolon",
+      recipient: "+15551234567",
+      body: "Semi;colon"
+    },
+    {
+      uri: "sms%3A%2B15551234567%3Fbody%3DEncoded%2520Body",
+      recipient: "+15551234567",
+      body: "Encoded Body"
+    }
+  ];
+
+  for (const item of cases) {
+    const loaded = loadContentScript({
+      pathName: "/devicephoneverification/verify"
+    });
+    const panel = loaded.document.getElementById("gqr-panel");
+    loaded.windowObject.dispatch("message", {
+      data: {
+        type: "GQR_SMS_CAPTURED",
+        uri: item.uri
+      }
+    });
+    await waitForMicrotasks();
+    const nodes = descendants(panel);
+    assert.ok(
+      nodes.some(node => node.textContent === "接收号码：" + item.recipient),
+      "recipient parse failed for " + item.uri
+    );
+    assert.ok(
+      nodes.some(node => node.textContent === "验证内容：" + item.body),
+      "body parse failed for " + item.uri
+    );
+  }
+});
+
 test("Google 页面使用南非荷兰语 Stuur SMS 时仍会触发短信参数", async () => {
   const loaded = loadContentScript({
     pathName: "/devicephoneverification/consent",

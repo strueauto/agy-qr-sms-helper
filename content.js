@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Content Script v2.9.4
+ * agy-qr-sms-helper - Content Script v2.9.5
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT License, Copyright (c) 2026 havenicec)
  * v2.5.1: 新增「复制诊断日志」按钮，方便用户一键复制脱敏日志反馈给作者。
  * v2.6.0: 旧 RPC 被拒时改走「设备伪装直达」，并防止被弹回二维码后无限重试。
@@ -9,6 +9,7 @@
  * v2.9.2: 修复剪贴板复制，并支持拖动、边界约束和记忆悬浮框位置。
  * v2.9.3: 手机扫码跳转改为独立无痕窗口。
  * v2.9.4: 扩展重新加载后自动恢复页面脚本，并明确提示失效上下文。
+ * v2.9.5: 按参数名兼容新版 sms URI，并记录不含号码/正文的失败结构。
  */
 (() => {
   const isCloudConsole = location.hostname === "console.cloud.google.com";
@@ -35,7 +36,7 @@
   title.title = "拖动移动悬浮框，双击恢复右下角";
   title.setAttribute("aria-label", "拖动移动悬浮框，双击恢复右下角");
   const titleText = document.createElement("span");
-  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.4";
+  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.5";
   const dragHint = document.createElement("span");
   dragHint.textContent = "\u283f \u62D6\u52A8";
   dragHint.style.cssText = "font-size:10px;font-weight:500;opacity:0.7;white-space:nowrap;";
@@ -186,7 +187,7 @@
 
     const report = [
       "=== agy-qr-sms-helper 诊断日志 ===",
-      "版本: v2.9.4",
+      "版本: v2.9.5",
       "时间: " + new Date().toISOString(),
       "页面: " + location.pathname,
       "域名: " + location.hostname,
@@ -217,35 +218,117 @@
   }
   logBtn.onclick = copyDiag;
 
-  function parseSmsUri(uri) {
-    const raw = String(uri || "").trim();
-    const m = raw.match(/^(?:sms|smsto):(.+)$/i);
-    if (!m) return null;
-    let rest = m[1];
-    let body = "";
-    const bodyM = rest.match(/[?&](?:body|text)=([^&]*)/i);
-    if (bodyM) {
-      body = bodyM[1].replace(/\+/g, " ");
-      try { body = decodeURIComponent(body); } catch (e) {}
-      rest = rest.slice(0, bodyM.index);
-    }
-    rest = rest.split(/[?&]/)[0].replace(/^\/+/, "");
+  function decodeSmsPart(value, plusAsSpace) {
+    let decoded = String(value || "");
+    if (plusAsSpace) decoded = decoded.replace(/\+/g, " ");
+    try { return decodeURIComponent(decoded); } catch (e) { return decoded; }
+  }
 
-    // 兼容 SMSTO:+1513...:G-123456 形式。
-    let recipient = rest;
-    const colon = rest.indexOf(":", rest.startsWith("+") ? 1 : 0);
-    if (colon > 0) {
-      recipient = rest.slice(0, colon);
-      if (!body) {
-        body = rest.slice(colon + 1).replace(/\+/g, " ");
-        try { body = decodeURIComponent(body); } catch (e) {}
+  function normalizeSmsRecipient(value) {
+    const decoded = decodeSmsPart(value, false)
+      .replace(/^tel:/i, "")
+      .replace(/[?#].*$/, "")
+      .trim();
+    const match = decoded.match(/\+?[0-9][0-9,\s().-]{4,}[0-9]/);
+    if (!match) return "";
+    const firstNumber = match[0].split(",")[0].replace(/[^\d+]/g, "");
+    return /^\+?\d{5,15}$/.test(firstNumber) ? firstNumber : "";
+  }
+
+  function parseSmsQuery(query) {
+    const params = new Map();
+    for (const pair of String(query || "").split(/[&;]/)) {
+      if (!pair) continue;
+      const eq = pair.indexOf("=");
+      const rawKey = eq >= 0 ? pair.slice(0, eq) : pair;
+      const rawValue = eq >= 0 ? pair.slice(eq + 1) : "";
+      const key = decodeSmsPart(rawKey, true).trim().toLowerCase();
+      if (key && /^[a-z0-9_.-]{1,32}$/.test(key) && !params.has(key)) {
+        params.set(key, decodeSmsPart(rawValue, true).trim());
       }
     }
-    try { recipient = decodeURIComponent(recipient); } catch (e) {}
-    recipient = recipient.trim().replace(/,$/, "");
-    body = body.trim();
-    if (!recipient || !body || !/^[+]?[0-9][0-9,\s().-]{3,}$/.test(recipient)) return null;
+    return params;
+  }
+
+  function parseSmsUri(uri) {
+    let raw = String(uri || "")
+      .trim()
+      .replace(/&amp;/gi, "&")
+      .replace(/\\u0026/gi, "&")
+      .replace(/\\u003d/gi, "=")
+      .replace(/\\x26/gi, "&")
+      .replace(/\\x3d/gi, "=");
+    if (/^(?:sms|smsto)(?::|%3a)/i.test(raw) && !/[?&;]/.test(raw) && /%(?:26|3a|3b|3f)/i.test(raw)) {
+      raw = decodeSmsPart(raw, false);
+    }
+    const m = raw.match(/^(?:sms|smsto):(.*)$/i);
+    if (!m) return null;
+
+    let rest = m[1].trim();
+    const separator = rest.search(/[?&;]/);
+    const base = (separator >= 0 ? rest.slice(0, separator) : rest).replace(/^\/+/, "").replace(/^tel:/i, "");
+    const query = separator >= 0 ? rest.slice(separator + 1) : "";
+    const params = parseSmsQuery(query);
+
+    const bodyKeys = [
+      "body", "text", "message", "msg", "content", "sms_body", "smsbody",
+      "sms_text", "smstext", "messagebody", "message_body"
+    ];
+    const recipientKeys = [
+      "number", "phone", "phone_number", "phonenumber", "recipient",
+      "to", "address", "sms_to", "smsto", "destination", "destinationnumber",
+      "smsnumber", "send_to", "sendto", "target", "mobile", "msisdn"
+    ];
+    let body = "";
+    let recipient = "";
+
+    for (const key of bodyKeys) {
+      if (!body && params.has(key)) body = params.get(key);
+    }
+    for (const key of recipientKeys) {
+      if (!recipient && params.has(key)) recipient = normalizeSmsRecipient(params.get(key));
+    }
+
+    // 兼容 SMSTO:+1513...:G-123456、sms:+1513...?body=... 等基础格式。
+    let baseRecipient = base;
+    let colonBody = "";
+    const colon = base.indexOf(":", base.startsWith("+") ? 1 : 0);
+    if (colon > 0) {
+      baseRecipient = base.slice(0, colon);
+      colonBody = decodeSmsPart(base.slice(colon + 1), true);
+    }
+    if (!recipient) recipient = normalizeSmsRecipient(baseRecipient);
+    if (!body && colonBody) body = colonBody;
+
+    // 少数客户端使用 ?Stuur%20... 这种没有 value 名称的裸正文。
+    if (!body && query && !query.includes("=") &&
+        !params.has("body") && !params.has("text") && !params.has("message")) {
+      body = decodeSmsPart(query, true);
+    }
+
+    recipient = normalizeSmsRecipient(recipient);
+    body = String(body || "").trim();
+    if (!recipient || !body) return null;
     return { recipient, body };
+  }
+
+  function describeSmsUriShape(uri) {
+    const raw = String(uri || "").trim();
+    const scheme = (raw.match(/^([a-z][a-z0-9+.-]*):/i) || [])[1] || "unknown";
+    const rest = raw.replace(/^[a-z][a-z0-9+.-]*:/i, "");
+    const separator = rest.search(/[?&;]/);
+    const query = separator >= 0 ? rest.slice(separator + 1) : "";
+    const keys = Array.from(new Set(query.split(/[&;]/).map(pair => {
+      const key = decodeSmsPart(pair.split("=")[0], true).trim().toLowerCase();
+      return /^[a-z0-9_.-]{1,24}$/.test(key) ? key : "";
+    }).filter(Boolean))).slice(0, 8);
+    return [
+      "scheme=" + scheme.toLowerCase(),
+      "len=" + raw.length,
+      "hasBase=" + (separator > 0 ? "yes" : "no"),
+      "hasQuery=" + (separator >= 0 ? "yes" : "no"),
+      "keys=" + (keys.join(",") || "(none)")
+    ].join(";");
   }
 
   function legacyCopyText(value) {
@@ -328,7 +411,7 @@
     lastHandledSmsUri = raw;
     const parsed = parseSmsUri(raw);
     if (!parsed) {
-      clog("ERROR: 已捕获短信 URI，但接收号码或正文格式无法解析");
+      clog("ERROR: 已捕获短信 URI，但接收号码或正文格式无法解析 (" + describeSmsUriShape(raw) + ")");
       statusEl.textContent = "⚠️ 已捕获短信参数，但格式无法解析。请复制诊断日志反馈。";
       return false;
     }
