@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "agy-qr-sms-helper — Google 验证助手",
-  "version": "2.9.8",
+  "version": "2.9.9",
   "description": "用独立无痕窗口模拟手机扫码进入 Google 手机验证，在响应中拦截 sms: 参数，支持复制、拖动记忆悬浮框并手动发送短信。",
   "incognito": "spanning",
   "permissions": [
@@ -14,7 +14,8 @@
   ],
   "host_permissions": [
     "https://accounts.google.com/*",
-    "https://console.cloud.google.com/*"
+    "https://console.cloud.google.com/*",
+    "https://g.co/*"
   ],
   "action": {
     "default_title": "Google 验证助手（可模拟手机扫码继续官方验证）"

@@ -100,7 +100,7 @@ test("扩展重载后向仍打开的验证页面重新注入新脚本", async ()
   );
 
   const rules = ruleUpdates.at(-1).addRules;
-  assert.equal(rules.some(rule => rule.condition.urlFilter.includes("g.co/verify")), false);
+  assert.equal(rules.some(rule => rule.condition.urlFilter.includes("g.co/verify")), true);
   const mobileHeaders = rules.find(rule => rule.id === 2).action.requestHeaders;
   assert.equal(
     mobileHeaders.find(header => header.header === "Accept-Language").value,
@@ -121,6 +121,6 @@ test("扩展重载后向仍打开的验证页面重新注入新脚本", async ()
   assert.equal(windowOptions[0].incognito, true);
   assert.equal(
     windowOptions[0].url,
-    "https://accounts.google.com/shorturl?ns=1&sc=AbC_123&hl=en"
+    "https://g.co/verify/AbC_123?hl=en"
   );
 });

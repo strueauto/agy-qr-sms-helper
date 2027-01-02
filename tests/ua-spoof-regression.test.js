@@ -111,7 +111,7 @@ test("以 fetch/XHR 为主，并只保留最小链接与 Location 保护", async
   const xhr = new XMLHttpRequest();
   xhr.send();
 
-  assert.equal(attributes.get("data-gqr-sms-hook"), "2.9.8");
+  assert.equal(attributes.get("data-gqr-sms-hook"), "2.9.9");
   assert.equal(context.navigator.language, "en-US");
   assert.equal(JSON.stringify(context.navigator.languages), '["en-US","en"]');
   assert.equal(captured.length, 2);

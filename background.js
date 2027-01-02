@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Background Service Worker v2.9.8
+ * agy-qr-sms-helper - Background Service Worker v2.9.9
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT, havenicec)
  *
  * v2.9.0 removes the obsolete downgrade RPC flow.
@@ -7,7 +7,8 @@
  * verification page, then intercept the sms: URI in the page/Main world.
  * v2.9.4 re-injects the current scripts into tabs left open after an extension
  * reload, replacing their invalidated content-script context.
- * v2.9.6 opens accounts.google.com/shorturl directly with hl=en.
+ * v2.9.9 restores the known-good g.co/verify -> accounts.shorturl route,
+ * while keeping the English locale rewrite in the page/Main world.
  */
 const IPAD_MINI_UA = "Mozilla/5.0 (iPad; CPU OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1";
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
@@ -68,6 +69,7 @@ function setupRules() {
       { id: 4, priority: 1, action: { type: "modifyHeaders", requestHeaders: IPAD_HEADERS }, condition: { urlFilter: "||accounts.google.com/_/IdvUplevelingUi/*", resourceTypes: RES_TYPES } },
       { id: 2, priority: 10, action: { type: "modifyHeaders", requestHeaders: IPHONE_HEADERS }, condition: { urlFilter: "||accounts.google.com/devicephoneverification/*", resourceTypes: RES_TYPES } },
       { id: 5, priority: 10, action: { type: "modifyHeaders", requestHeaders: IPHONE_HEADERS }, condition: { urlFilter: "||accounts.google.com/_/DevicePhoneVerificationUi/*", resourceTypes: RES_TYPES } },
+      { id: 6, priority: 10, action: { type: "modifyHeaders", requestHeaders: IPHONE_HEADERS }, condition: { urlFilter: "||g.co/verify/*", resourceTypes: RES_TYPES } },
       { id: 7, priority: 10, action: { type: "modifyHeaders", requestHeaders: IPHONE_HEADERS }, condition: { urlFilter: "||accounts.google.com/shorturl*", resourceTypes: RES_TYPES } }
     ]
   });
@@ -145,9 +147,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({ ok: false, error: "无效的手机验证短链" });
       return true;
     }
-    const mobileUrl = new URL("https://accounts.google.com/shorturl");
-    mobileUrl.searchParams.set("ns", "1");
-    mobileUrl.searchParams.set("sc", codeMatch[1]);
+    const mobileUrl = new URL(url);
     mobileUrl.searchParams.set("hl", "en");
     isAllowedInIncognito().then(allowed => {
       if (!allowed) {
