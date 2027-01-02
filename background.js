@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Background Service Worker v2.9.6
+ * agy-qr-sms-helper - Background Service Worker v2.9.7
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT, havenicec)
  *
  * v2.9.0 removes the obsolete downgrade RPC flow.
@@ -27,6 +27,7 @@ function dlog(s) {
 
 const IPAD_HEADERS = [
   { header: "User-Agent", operation: "set", value: IPAD_MINI_UA },
+  { header: "Accept-Language", operation: "set", value: "en-US,en;q=0.9" },
   { header: "Sec-CH-UA", operation: "remove" },
   { header: "Sec-CH-UA-Mobile", operation: "remove" },
   { header: "Sec-CH-UA-Platform", operation: "remove" },
@@ -42,6 +43,7 @@ const IPAD_HEADERS = [
 
 const IPHONE_HEADERS = [
   { header: "User-Agent", operation: "set", value: IPHONE_UA },
+  { header: "Accept-Language", operation: "set", value: "en-US,en;q=0.9" },
   { header: "Sec-CH-UA", operation: "remove" },
   { header: "Sec-CH-UA-Mobile", operation: "remove" },
   { header: "Sec-CH-UA-Platform", operation: "remove" },

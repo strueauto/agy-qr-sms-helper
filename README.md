@@ -5,7 +5,7 @@
 
 > 项目：`agy-qr-sms-helper`  
 > 作者：映真 STRUE / `@StrueAuto`  
-> 当前版本：**v2.9.6**
+> 当前版本：**v2.9.7**
 
 ## 功能
 
@@ -43,7 +43,7 @@
 
 ### 下载发布包
 
-[下载 agy-qr-sms-helper v2.9.6](https://github.com/strueauto/agy-qr-sms-helper/releases/latest)
+[下载 agy-qr-sms-helper v2.9.7](https://github.com/strueauto/agy-qr-sms-helper/releases/latest)
 
 1. 解压 ZIP。
 2. 打开 `chrome://extensions/`。
@@ -64,7 +64,7 @@
 
 1. 点击工具栏中的 Google 验证助手。
 2. 进入 Google 二维码验证页面。
-3. 确认面板标题为 **agy-qr-sms-helper v2.9.6**。
+3. 确认面板标题为 **agy-qr-sms-helper v2.9.7**。
 4. 点击“🕶 无痕模拟手机扫码”。
 5. 独立无痕窗口会进入 Google 官方手机验证。
 6. 页面出现“发送短信”时，插件阻止系统“信息”接管并读取参数。
@@ -108,7 +108,7 @@ AgentPhone 或手机号码是发送端；Google 生成的接收号码必须填�
 
 ### 诊断仍显示旧版本
 
-说明当前标签页仍保留旧内容脚本。v2.9.6 在重新加载扩展后会自动替换仍打开页面中的脚本，并把版本更新为 v2.9.6；如果看到“扩展已更新，当前页面脚本已失效”，请关闭该页并从 Antigravity 重新打开验证入口。若仍显示更早版本，在 `chrome://extensions/` 移除旧卡片，重新加载当前项目根目录。
+说明当前标签页仍保留旧内容脚本。v2.9.7 在重新加载扩展后会自动替换仍打开页面中的脚本，并把版本更新为 v2.9.7；如果看到“扩展已更新，当前页面脚本已失效”，请关闭该页并从 Antigravity 重新打开验证入口。若仍显示更早版本，在 `chrome://extensions/` 移除旧卡片，重新加载当前项目根目录。
 
 ### `/initiate` 直接进入 `/error?...&et=5`
 
@@ -121,7 +121,7 @@ AgentPhone 或手机号码是发送端；Google 生成的接收号码必须填�
 ### 面板没有出现复制按钮
 
 1. 确认页面已经出现“发送短信”。
-2. 确认面板标题为 v2.9.6；刚开启无痕权限时，先完全重启 Chrome。
+2. 确认面板标题为 v2.9.7；刚开启无痕权限时，先完全重启 Chrome。
 3. 重新加载扩展和验证页。
 4. 检查控制台或扩展错误。
 5. 如果 Google 更换了短信 URI 格式，需要更新解析器。
@@ -145,6 +145,12 @@ node --test tests/*.test.js
 ```
 
 ## 更新日志
+
+### v2.9.7
+
+- 实跑发现 `shorturl?...&hl=en` 仍需配合 `Accept-Language`、`navigator.language/languages` 和页面 `lang`，现同时伪装为 `en-US`。
+- 不再把程序化点击报告为成功：Google 仍停在当前页时，面板会明确提示直接点击页面 `Continue` 或按回车。
+- 保留最小 `sms:` 保护，仅覆盖 Location、window.open 与普通链接点击；不恢复 iframe、表单、setAttribute、dispatchEvent 或后台 URL 钩子。
 
 ### v2.9.6
 

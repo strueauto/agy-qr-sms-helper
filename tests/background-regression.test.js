@@ -101,6 +101,11 @@ test("扩展重载后向仍打开的验证页面重新注入新脚本", async ()
 
   const rules = ruleUpdates.at(-1).addRules;
   assert.equal(rules.some(rule => rule.condition.urlFilter.includes("g.co/verify")), false);
+  const mobileHeaders = rules.find(rule => rule.id === 2).action.requestHeaders;
+  assert.equal(
+    mobileHeaders.find(header => header.header === "Accept-Language").value,
+    "en-US,en;q=0.9"
+  );
   assert.equal(messageListeners.length, 1);
 
   const response = await new Promise(resolve => {

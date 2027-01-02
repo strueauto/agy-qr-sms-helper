@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Content Script v2.9.6
+ * agy-qr-sms-helper - Content Script v2.9.7
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT License, Copyright (c) 2026 havenicec)
  * v2.5.1: 新增「复制诊断日志」按钮，方便用户一键复制脱敏日志反馈给作者。
  * v2.6.0: 旧 RPC 被拒时改走「设备伪装直达」，并防止被弹回二维码后无限重试。
@@ -11,6 +11,7 @@
  * v2.9.4: 扩展重新加载后自动恢复页面脚本，并明确提示失效上下文。
  * v2.9.5: 按参数名兼容新版 sms URI，并记录不含号码/正文的失败结构。
  * v2.9.6: 国际号码优先于内部 query 标识，并删除已停用的协议兜底。
+ * v2.9.7: 英文区域伪装与真实点击提示，保留最小 sms 协议保护。
  */
 (() => {
   const isCloudConsole = location.hostname === "console.cloud.google.com";
@@ -36,7 +37,7 @@
   title.title = "拖动移动悬浮框，双击恢复右下角";
   title.setAttribute("aria-label", "拖动移动悬浮框，双击恢复右下角");
   const titleText = document.createElement("span");
-  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.6";
+  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.7";
   const dragHint = document.createElement("span");
   dragHint.textContent = "\u283f \u62D6\u52A8";
   dragHint.style.cssText = "font-size:10px;font-weight:500;opacity:0.7;white-space:nowrap;";
@@ -187,7 +188,7 @@
 
     const report = [
       "=== agy-qr-sms-helper 诊断日志 ===",
-      "版本: v2.9.6",
+      "版本: v2.9.7",
       "时间: " + new Date().toISOString(),
       "页面: " + location.pathname,
       "域名: " + location.hostname,
@@ -482,11 +483,17 @@
   }
 
   else if (isShortUrlPage) {
-    statusEl.textContent = "\uD83D\uDCF1 \u5DF2\u7528 iPhone \u6307\u7EB9\u6253\u5F00\u626B\u7801\u94FE\u63A5\uFF0C\u6B63\u5728\u70B9\u51FB Continue...";
+    statusEl.textContent = "\uD83D\uDCF1 已打开手机验证短链。Google 要求真实点击 Continue；插件会先尝试一次。";
     btn.textContent = "\u7EE7\u7EED\u624B\u673A\u9A8C\u8BC1";
     btn.onclick = () => clickMobileAction(true);
     clog("已到达 accounts.google.com/shorturl");
     setTimeout(() => clickMobileAction(false), 700);
+    setTimeout(() => {
+      if (location.pathname === "/shorturl") {
+        statusEl.textContent = "🖱 Google 要求真实点击：请直接点页面上的 Continue，或聚焦后按回车。";
+        btn.textContent = "聚焦页面 Continue";
+      }
+    }, 1800);
   }
 
   else if (isMobileVerifyPage) {
@@ -579,9 +586,16 @@
       const label = (el.innerText || el.textContent || el.value || el.getAttribute("aria-label") || "")
         .replace(/\s+/g, " ").trim().toLowerCase();
       if (!allowed.has(label)) continue;
+      const hrefBefore = location.href;
+      try { el.focus({ preventScroll: true }); } catch (e) {}
       el.click();
       clog("手机验证页已点击: " + label);
-      statusEl.textContent = "\u2705 \u5DF2\u70B9\u51FB\u300C" + label + "\u300D\uFF0C\u7B49\u5F85 Google \u4E0B\u4E00\u6B65...";
+      statusEl.textContent = "⏳ 已尝试点击「" + label + "」，等待 Google 下一步...";
+      setTimeout(() => {
+        if (location.href === hrefBefore) {
+          statusEl.textContent = "🖱 Google 要求真实点击：请直接点页面上的「" + label + "」，或聚焦后按回车。";
+        }
+      }, 1200);
       return true;
     }
     if (manual) statusEl.textContent = "未找到可安全点击的 Continue / Verify / 验证按钮，请查看当前页面提示。";

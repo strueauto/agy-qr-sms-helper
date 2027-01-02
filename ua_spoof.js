@@ -1,10 +1,11 @@
 /**
- * agy-qr-sms-helper - Main-world Navigator and SMS Capture v2.9.6
+ * agy-qr-sms-helper - Main-world Navigator and SMS Capture v2.9.7
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT, havenicec)
  *
- * v2.9.6 keeps only the two paths that proved necessary in real runs:
- * 1. iPhone/iPad Navigator fingerprint on Google verification pages.
- * 2. Read-only scanning of fetch/XHR response bodies for Google's sms: URI.
+ * v2.9.7:
+ * 1. iPhone/iPad fingerprint and English locale on Google verification pages.
+ * 2. Read-only fetch/XHR response scanning.
+ * 3. Minimal sms: guard for Location, window.open and anchor clicks.
  */
 (() => {
   const path = location.pathname;
@@ -18,10 +19,11 @@
     path.includes("/IdvUplevelingUi/");
 
   if (!needsSpoof) return;
-  if (window.__GQR_UA_SPOOF_V296__) return;
-  window.__GQR_UA_SPOOF_V296__ = true;
+  if (window.__GQR_UA_SPOOF_V297__) return;
+  window.__GQR_UA_SPOOF_V297__ = true;
   try {
-    document.documentElement.setAttribute("data-gqr-sms-hook", "2.9.6");
+    document.documentElement.setAttribute("data-gqr-sms-hook", "2.9.7");
+    document.documentElement.lang = "en";
   } catch (e) {}
 
   const IPAD_MINI_UA = "Mozilla/5.0 (iPad; CPU OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1";
@@ -34,6 +36,8 @@
   Object.defineProperty(navigator, "vendor", { get: () => "Apple Computer, Inc.", configurable: true });
   Object.defineProperty(navigator, "maxTouchPoints", { get: () => 5, configurable: true });
   Object.defineProperty(navigator, "userAgentData", { get: () => undefined, configurable: true });
+  Object.defineProperty(navigator, "language", { get: () => "en-US", configurable: true });
+  Object.defineProperty(navigator, "languages", { get: () => ["en-US", "en"], configurable: true });
 
   if (!isMobileScan) return;
 
@@ -103,4 +107,65 @@
       return originalSend.apply(this, args);
     };
   } catch (e) {}
+
+  try {
+    const desc = Object.getOwnPropertyDescriptor(Location.prototype, "href");
+    if (desc && desc.get && desc.set) {
+      Object.defineProperty(Location.prototype, "href", {
+        configurable: desc.configurable,
+        enumerable: desc.enumerable,
+        get: desc.get,
+        set(value) {
+          if (emit(value)) return;
+          return desc.set.call(this, value);
+        }
+      });
+    }
+  } catch (e) {}
+
+  for (const method of ["assign", "replace"]) {
+    try {
+      const original = Location.prototype[method];
+      Object.defineProperty(Location.prototype, method, {
+        configurable: true,
+        writable: true,
+        value(value) {
+          if (emit(value)) return;
+          return original.call(this, value);
+        }
+      });
+    } catch (e) {}
+  }
+
+  try {
+    const originalOpen = window.open;
+    window.open = function(url, ...args) {
+      if (emit(url)) return null;
+      return originalOpen.call(this, url, ...args);
+    };
+  } catch (e) {}
+
+  try {
+    const originalClick = HTMLElement.prototype.click;
+    Object.defineProperty(HTMLElement.prototype, "click", {
+      configurable: true,
+      writable: true,
+      value: function(...args) {
+        if (String(this && this.tagName || "").toUpperCase() === "A") {
+          const target = this.href || (this.getAttribute && this.getAttribute("href")) || "";
+          if (emit(target)) return;
+        }
+        return originalClick.apply(this, args);
+      }
+    });
+  } catch (e) {}
+
+  document.addEventListener("click", event => {
+    const target = event.target && event.target.nodeType === 1 ? event.target : null;
+    const anchor = target && target.closest ? target.closest("a[href]") : null;
+    if (anchor && emit(anchor.href)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
 })();

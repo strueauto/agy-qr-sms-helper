@@ -7,6 +7,34 @@ const vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const spoofSource = fs.readFileSync(path.join(root, "ua_spoof.js"), "utf8");
 
+class Location {}
+
+Object.defineProperty(Location.prototype, "href", {
+  configurable: true,
+  get() {
+    return this._href || "";
+  },
+  set(value) {
+    this._href = value;
+  }
+});
+
+Location.prototype.assign = function assign(value) {
+  this._href = value;
+};
+
+Location.prototype.replace = function replace(value) {
+  this._href = value;
+};
+
+class HTMLElement {
+  click() {
+    this.nativeClicked = true;
+  }
+}
+
+class HTMLAnchorElement extends HTMLElement {}
+
 class XMLHttpRequest {
   constructor() {
     this.listeners = new Map();
@@ -24,7 +52,7 @@ class XMLHttpRequest {
   }
 }
 
-test("只扫描 fetch 与 XHR 响应中的 sms URI，不再接管浏览器协议入口", async () => {
+test("以 fetch/XHR 为主，并只保留最小链接与 Location 保护", async () => {
   const captured = [];
   const posted = [];
   const attributes = new Map();
@@ -40,6 +68,7 @@ test("只扫描 fetch 与 XHR 响应中的 sms URI，不再接管浏览器协议
         }
       };
     },
+    open() {},
     dispatchEvent(event) {
       captured.push(event);
     },
@@ -54,6 +83,9 @@ test("只扫描 fetch 与 XHR 响应中的 sms URI，不再接管浏览器协议
         this.detail = init.detail;
       }
     },
+    HTMLAnchorElement,
+    HTMLElement,
+    Location,
     TextDecoder,
     XMLHttpRequest,
     document: {
@@ -78,13 +110,24 @@ test("只扫描 fetch 与 XHR 响应中的 sms URI，不再接管浏览器协议
   const xhr = new XMLHttpRequest();
   xhr.send();
 
-  assert.equal(attributes.get("data-gqr-sms-hook"), "2.9.6");
+  assert.equal(attributes.get("data-gqr-sms-hook"), "2.9.7");
+  assert.equal(context.navigator.language, "en-US");
+  assert.equal(JSON.stringify(context.navigator.languages), '["en-US","en"]');
   assert.equal(captured.length, 2);
   assert.equal(captured[0].type, "gqr-sms-captured");
   assert.match(captured[0].detail, /From Fetch/);
   assert.match(captured[1].detail, /From XHR/);
   assert.equal(posted.length, 2);
   assert.equal(posted[0].type, "GQR_SMS_CAPTURED");
-  assert.equal(windowObject.HTMLElement, undefined);
-  assert.equal(windowObject.open, undefined);
+
+  const anchor = new HTMLAnchorElement();
+  anchor.tagName = "A";
+  Object.defineProperty(anchor, "href", {
+    configurable: true,
+    value: "sms:+393202041645?body=From%20Anchor%20(TEST-ANCHOR)&number=000594001"
+  });
+  anchor.click();
+  assert.equal(anchor.nativeClicked, undefined);
+  assert.equal(captured.length, 3);
+  assert.match(captured[2].detail, /From%20Anchor/);
 });
