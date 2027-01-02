@@ -5,14 +5,14 @@
 
 > 项目：`agy-qr-sms-helper`  
 > 作者：映真 STRUE / `@StrueAuto`  
-> 当前版本：**v2.9.10**
+> 当前版本：**v2.9.11**
 
 ## 功能
 
 插件把 Google 桌面验证二维码转成可核对的手机验证流程：
 
 1. 从当前二维码页面识别 `g.co/verify/...` 短链。
-2. 在独立无痕窗口使用 iPhone 请求指纹和 Navigator 指纹打开短链。
+2. 在独立无痕窗口使用 iPhone 指纹原样打开短链，不增加或修改任何参数。
 3. 由用户在 Google 原页面点击 Continue，进入官方 `devicephoneverification` 手机验证页。
 4. 在 Google 生成 `sms:` URI 时拦截它。
 5. 解析并显示：
@@ -44,7 +44,7 @@
 
 ### 下载发布包
 
-[下载 agy-qr-sms-helper v2.9.10](https://github.com/strueauto/agy-qr-sms-helper/releases/latest)
+[下载 agy-qr-sms-helper v2.9.11](https://github.com/strueauto/agy-qr-sms-helper/releases/latest)
 
 1. 解压 ZIP。
 2. 打开 `chrome://extensions/`。
@@ -65,7 +65,7 @@
 
 1. 点击工具栏中的 Google 验证助手。
 2. 进入 Google 二维码验证页面。
-3. 确认面板标题为 **agy-qr-sms-helper v2.9.10**。
+3. 确认面板标题为 **agy-qr-sms-helper v2.9.11**。
 4. 点击“🕶 无痕模拟手机扫码”。
 5. 独立无痕窗口会进入 Google 官方手机验证。
 6. 由你手动点击 Google 页面上的 Continue。
@@ -110,7 +110,7 @@ AgentPhone 或手机号码是发送端；Google 生成的接收号码必须填�
 
 ### 诊断仍显示旧版本
 
-说明当前标签页仍保留旧内容脚本。v2.9.10 在重新加载扩展后会自动替换仍打开页面中的脚本，并把版本更新为 v2.9.10；如果看到“扩展已更新，当前页面脚本已失效”，请关闭该页并从 Antigravity 重新打开验证入口。若仍显示更早版本，在 `chrome://extensions/` 移除旧卡片，重新加载当前项目根目录。
+说明当前标签页仍保留旧内容脚本。v2.9.11 在重新加载扩展后会自动替换仍打开页面中的脚本，并把版本更新为 v2.9.11；如果看到“扩展已更新，当前页面脚本已失效”，请关闭该页并从 Antigravity 重新打开验证入口。若仍显示更早版本，在 `chrome://extensions/` 移除旧卡片，重新加载当前项目根目录。
 
 ### `/initiate` 直接进入 `/error?...&et=5`
 
@@ -123,7 +123,7 @@ AgentPhone 或手机号码是发送端；Google 生成的接收号码必须填�
 ### 面板没有出现复制按钮
 
 1. 确认页面已经出现“发送短信”。
-2. 确认面板标题为 v2.9.10；刚开启无痕权限时，先完全重启 Chrome。
+2. 确认面板标题为 v2.9.11；刚开启无痕权限时，先完全重启 Chrome。
 3. 重新加载扩展和验证页。
 4. 检查控制台或扩展错误。
 5. 如果 Google 更换了短信 URI 格式，需要更新解析器。
@@ -147,6 +147,13 @@ node --test tests/*.test.js
 ```
 
 ## 更新日志
+
+### v2.9.11
+
+- 删除所有 `hl=en` 注入与 URL 重写：`g.co/verify/...` 原样传入无痕窗口。
+- 删除 `Accept-Language`、`navigator.language`、`navigator.languages` 和页面 `lang` 修改，不再伪装验证语言。
+- 删除无用的 `clearLogs`、`startAutoFlow` 后台消息和未读取的自动运行存储字段。
+- 只保留 iPhone/iPad 指纹、fetch/XHR 只读扫描、最小 `sms:` 保护和手动提示。
 
 ### v2.9.10
 

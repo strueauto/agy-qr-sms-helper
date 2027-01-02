@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Background Service Worker v2.9.10
+ * agy-qr-sms-helper - Background Service Worker v2.9.11
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT, havenicec)
  *
  * v2.9.0 removes the obsolete downgrade RPC flow.
@@ -7,12 +7,12 @@
  * verification page, then intercept the sms: URI in the page/Main world.
  * v2.9.4 re-injects the current scripts into tabs left open after an extension
  * reload, replacing their invalidated content-script context.
- * v2.9.9 restores the known-good g.co/verify -> accounts.shorturl route,
- * while keeping the English locale rewrite in the page/Main world.
+ * v2.9.11 opens the original g.co/verify URL unchanged and never rewrites
+ * Google URLs or language headers.
  */
 const IPAD_MINI_UA = "Mozilla/5.0 (iPad; CPU OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1";
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
-const CONSOLE_AUTO_URL = "https://console.cloud.google.com/?cloudshell=true&auto_qr_sms=1";
+const CONSOLE_URL = "https://console.cloud.google.com/?cloudshell=true";
 const CONTENT_URL_PATTERNS = [
   "https://accounts.google.com/*",
   "https://console.cloud.google.com/*"
@@ -28,7 +28,6 @@ function dlog(s) {
 
 const IPAD_HEADERS = [
   { header: "User-Agent", operation: "set", value: IPAD_MINI_UA },
-  { header: "Accept-Language", operation: "set", value: "en-US,en;q=0.9" },
   { header: "Sec-CH-UA", operation: "remove" },
   { header: "Sec-CH-UA-Mobile", operation: "remove" },
   { header: "Sec-CH-UA-Platform", operation: "remove" },
@@ -44,7 +43,6 @@ const IPAD_HEADERS = [
 
 const IPHONE_HEADERS = [
   { header: "User-Agent", operation: "set", value: IPHONE_UA },
-  { header: "Accept-Language", operation: "set", value: "en-US,en;q=0.9" },
   { header: "Sec-CH-UA", operation: "remove" },
   { header: "Sec-CH-UA-Mobile", operation: "remove" },
   { header: "Sec-CH-UA-Platform", operation: "remove" },
@@ -131,15 +129,14 @@ function isAllowedInIncognito() {
 }
 
 chrome.action.onClicked.addListener(async tab => {
-  await chrome.storage.local.set({ autoRunEnabled: true, autoRunStartedAt: Date.now() });
   if (tab && tab.id && tab.url && !tab.url.startsWith("chrome://") && !tab.url.startsWith("edge://")) {
-    await chrome.tabs.update(tab.id, { url: CONSOLE_AUTO_URL });
+    await chrome.tabs.update(tab.id, { url: CONSOLE_URL });
   } else {
-    await chrome.tabs.create({ url: CONSOLE_AUTO_URL });
+    await chrome.tabs.create({ url: CONSOLE_URL });
   }
 });
 
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.action === "openMobileVerify") {
     const url = String(msg.url || "");
     const codeMatch = url.match(/^https:\/\/g\.co\/verify\/([A-Za-z0-9_-]+)$/);
@@ -147,8 +144,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({ ok: false, error: "无效的手机验证短链" });
       return true;
     }
-    const mobileUrl = new URL(url);
-    mobileUrl.searchParams.set("hl", "en");
     isAllowedInIncognito().then(allowed => {
       if (!allowed) {
         sendResponse({
@@ -160,7 +155,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       dlog("在无痕窗口打开手机验证短链");
       chrome.windows.create({
-        url: mobileUrl.toString(),
+        url,
         incognito: true,
         focused: true,
         type: "normal"
@@ -179,21 +174,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.action === "getLogs") {
     sendResponse({ logs: DIAG.join("\n") });
-    return true;
-  }
-
-  if (msg.action === "clearLogs") {
-    DIAG.length = 0;
-    sendResponse({ ok: true });
-    return true;
-  }
-
-  if (msg.action === "startAutoFlow") {
-    chrome.storage.local.set({ autoRunEnabled: true, autoRunStartedAt: Date.now() }).then(() => {
-      if (sender.tab && sender.tab.id) chrome.tabs.update(sender.tab.id, { url: CONSOLE_AUTO_URL });
-      else chrome.tabs.create({ url: CONSOLE_AUTO_URL });
-      sendResponse({ ok: true });
-    });
     return true;
   }
 });

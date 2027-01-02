@@ -1,11 +1,11 @@
 /**
- * agy-qr-sms-helper - Main-world Navigator and SMS Capture v2.9.10
+ * agy-qr-sms-helper - Main-world Navigator and SMS Capture v2.9.11
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT, havenicec)
  *
- * v2.9.8:
- * 1. iPhone/iPad fingerprint and English locale on Google verification pages.
+ * v2.9.11:
+ * 1. iPhone/iPad Navigator fingerprint only; language is left untouched.
  * 2. Read-only fetch/XHR response scanning.
- * 3. Rewrite Google verification targets to hl=en at the navigation boundary.
+ * 3. Never rewrites Google URLs or query parameters.
  * 4. Minimal sms: guard for Location, window.open and anchor clicks.
  */
 (() => {
@@ -20,11 +20,10 @@
     path.includes("/IdvUplevelingUi/");
 
   if (!needsSpoof) return;
-  if (window.__GQR_UA_SPOOF_V2910__) return;
-  window.__GQR_UA_SPOOF_V2910__ = true;
+  if (window.__GQR_UA_SPOOF_V2911__) return;
+  window.__GQR_UA_SPOOF_V2911__ = true;
   try {
-    document.documentElement.setAttribute("data-gqr-sms-hook", "2.9.10");
-    document.documentElement.lang = "en";
+    document.documentElement.setAttribute("data-gqr-sms-hook", "2.9.11");
   } catch (e) {}
 
   const IPAD_MINI_UA = "Mozilla/5.0 (iPad; CPU OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1";
@@ -37,8 +36,6 @@
   Object.defineProperty(navigator, "vendor", { get: () => "Apple Computer, Inc.", configurable: true });
   Object.defineProperty(navigator, "maxTouchPoints", { get: () => 5, configurable: true });
   Object.defineProperty(navigator, "userAgentData", { get: () => undefined, configurable: true });
-  Object.defineProperty(navigator, "language", { get: () => "en-US", configurable: true });
-  Object.defineProperty(navigator, "languages", { get: () => ["en-US", "en"], configurable: true });
 
   if (!isMobileScan) return;
 
@@ -50,20 +47,6 @@
     window.dispatchEvent(new CustomEvent("gqr-sms-captured", { detail: uri }));
     window.postMessage({ type: "GQR_SMS_CAPTURED", uri }, "*");
     return true;
-  };
-
-  const forceEnglishUrl = value => {
-    const raw = String(value || "").trim();
-    if (!raw) return value;
-    try {
-      const url = new URL(raw, location.href || "https://accounts.google.com/");
-      if (/(^|\.)google\.com$/i.test(url.hostname) && url.searchParams.has("hl") &&
-          url.searchParams.get("hl").toLowerCase() !== "en") {
-        url.searchParams.set("hl", "en");
-        return url.toString();
-      }
-    } catch (e) {}
-    return value;
   };
 
   const scanText = value => {
@@ -132,7 +115,7 @@
         get: desc.get,
         set(value) {
           if (emit(value)) return;
-          return desc.set.call(this, forceEnglishUrl(value));
+          return desc.set.call(this, value);
         }
       });
     }
@@ -146,7 +129,7 @@
         writable: true,
         value(value) {
           if (emit(value)) return;
-          return original.call(this, forceEnglishUrl(value));
+          return original.call(this, value);
         }
       });
     } catch (e) {}
@@ -156,7 +139,7 @@
     const originalOpen = window.open;
     window.open = function(url, ...args) {
       if (emit(url)) return null;
-      return originalOpen.call(this, forceEnglishUrl(url), ...args);
+      return originalOpen.call(this, url, ...args);
     };
   } catch (e) {}
 
@@ -169,10 +152,6 @@
         if (String(this && this.tagName || "").toUpperCase() === "A") {
           const target = this.href || (this.getAttribute && this.getAttribute("href")) || "";
           if (emit(target)) return;
-          const englishTarget = forceEnglishUrl(target);
-          if (englishTarget !== target) {
-            try { this.href = englishTarget; } catch (e) {}
-          }
         }
         return originalClick.apply(this, args);
       }
@@ -186,12 +165,6 @@
       event.preventDefault();
       event.stopImmediatePropagation();
       return;
-    }
-    if (anchor) {
-      const englishTarget = forceEnglishUrl(anchor.href);
-      if (englishTarget !== anchor.href) {
-        try { anchor.href = englishTarget; } catch (e) {}
-      }
     }
   }, true);
 })();

@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Content Script v2.9.10
+ * agy-qr-sms-helper - Content Script v2.9.11
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT License, Copyright (c) 2026 havenicec)
  * v2.5.1: 新增「复制诊断日志」按钮，方便用户一键复制脱敏日志反馈给作者。
  * v2.6.0: 旧 RPC 被拒时改走「设备伪装直达」，并防止被弹回二维码后无限重试。
@@ -15,6 +15,7 @@
  * v2.9.8: 在 Location、window.open 与链接跳转边界强制改写 Google hl=en。
  * v2.9.9: 恢复已验证可跳转的 g.co/verify 入口路线。
  * v2.9.10: 删除全部程序化点击，只提示用户在 Google 原页面手动操作。
+ * v2.9.11: 删除语言伪装与 URL 改写，Google 链接原样传递。
  */
 (() => {
   const isCloudConsole = location.hostname === "console.cloud.google.com";
@@ -40,7 +41,7 @@
   title.title = "拖动移动悬浮框，双击恢复右下角";
   title.setAttribute("aria-label", "拖动移动悬浮框，双击恢复右下角");
   const titleText = document.createElement("span");
-  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.10";
+  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.11";
   const dragHint = document.createElement("span");
   dragHint.textContent = "\u283f \u62D6\u52A8";
   dragHint.style.cssText = "font-size:10px;font-weight:500;opacity:0.7;white-space:nowrap;";
@@ -191,7 +192,7 @@
 
     const report = [
       "=== agy-qr-sms-helper 诊断日志 ===",
-      "版本: v2.9.10",
+      "版本: v2.9.11",
       "时间: " + new Date().toISOString(),
       "页面: " + location.pathname,
       "域名: " + location.hostname,
