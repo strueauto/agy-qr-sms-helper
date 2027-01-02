@@ -136,6 +136,7 @@ function waitForMicrotasks() {
 
 function loadContentScript({
   pathName = "/shorturl",
+  search = "",
   buttonLabels = []
 } = {}) {
   const document = new FakeDocument();
@@ -203,7 +204,8 @@ function loadContentScript({
     document,
     location: {
       hostname: "accounts.google.com",
-      pathname: pathName
+      pathname: pathName,
+      search
     },
     navigator: {
       userAgent: "test-agent",
@@ -393,4 +395,17 @@ test("检测到 Stuur SMS 时只提示用户点击，插件不会程序化点击
 
 test("运行时代码不包含任何程序化 click() 调用", () => {
   assert.doesNotMatch(contentSource, /\b[a-zA-Z_$][\w$]*\.click\s*\(/);
+});
+
+test("Google error et=5 明确提示会话被拒绝且不再显示等待短信", () => {
+  const loaded = loadContentScript({
+    pathName: "/devicephoneverification/error",
+    search: "?hl=zh-CN&et=5"
+  });
+  const panel = loaded.document.getElementById("gqr-panel");
+  const statusText = descendants(panel).map(node => node.textContent).join("\n");
+  assert.match(statusText, /et=5/);
+  assert.match(statusText, /不要重试|不要刷新/);
+  assert.match(statusText, /重新生成全新二维码/);
+  assert.doesNotMatch(statusText, /等待 Google 生成/);
 });

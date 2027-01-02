@@ -1,5 +1,5 @@
 /**
- * agy-qr-sms-helper - Content Script v2.9.11
+ * agy-qr-sms-helper - Content Script v2.9.12
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT License, Copyright (c) 2026 havenicec)
  * v2.5.1: 新增「复制诊断日志」按钮，方便用户一键复制脱敏日志反馈给作者。
  * v2.6.0: 旧 RPC 被拒时改走「设备伪装直达」，并防止被弹回二维码后无限重试。
@@ -16,6 +16,7 @@
  * v2.9.9: 恢复已验证可跳转的 g.co/verify 入口路线。
  * v2.9.10: 删除全部程序化点击，只提示用户在 Google 原页面手动操作。
  * v2.9.11: 删除语言伪装与 URL 改写，Google 链接原样传递。
+ * v2.9.12: 明确识别 Google error/et=5，停止显示等待短信。
  */
 (() => {
   const isCloudConsole = location.hostname === "console.cloud.google.com";
@@ -23,6 +24,8 @@
   const isShortUrlPage = location.hostname === "accounts.google.com" && location.pathname === "/shorturl";
   const isMobileVerifyPage = location.hostname === "accounts.google.com" &&
     (location.pathname.includes("/devicephoneverification/") || location.pathname.includes("/DevicePhoneVerificationUi/"));
+  const isMobileErrorPage = location.hostname === "accounts.google.com" &&
+    location.pathname.includes("/devicephoneverification/error");
   const SMS_CAPTURE_KEY = "capturedSmsV1";
   const PANEL_POS_KEY = "panelPositionV1";
 
@@ -41,7 +44,7 @@
   title.title = "拖动移动悬浮框，双击恢复右下角";
   title.setAttribute("aria-label", "拖动移动悬浮框，双击恢复右下角");
   const titleText = document.createElement("span");
-  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.11";
+  titleText.textContent = "\u26A1 agy-qr-sms-helper v2.9.12";
   const dragHint = document.createElement("span");
   dragHint.textContent = "\u283f \u62D6\u52A8";
   dragHint.style.cssText = "font-size:10px;font-weight:500;opacity:0.7;white-space:nowrap;";
@@ -192,7 +195,7 @@
 
     const report = [
       "=== agy-qr-sms-helper 诊断日志 ===",
-      "版本: v2.9.11",
+      "版本: v2.9.12",
       "时间: " + new Date().toISOString(),
       "页面: " + location.pathname,
       "域名: " + location.hostname,
@@ -448,7 +451,7 @@
     } catch (e) {}
   }
 
-  if (isMobileVerifyPage) restoreCapturedSms();
+  if (isMobileVerifyPage && !isMobileErrorPage) restoreCapturedSms();
 
   if (isCloudConsole) {
     statusEl.textContent = "🖱 插件不会自动点击。请手动打开 Cloud Shell，点击 Verify，再按 Google 提示继续。";
@@ -469,26 +472,37 @@
   }
 
   else if (isMobileVerifyPage) {
-    statusEl.textContent = "🖱 已进入手机验证页。请按 Google 页面提示手动操作；插件不会自动点击。";
-    btn.style.display = "none";
-    if (!capturedSms) renderWaitingSms();
-    let smsPromptShown = false;
-    clog("已到达手机验证页: " + location.pathname);
-    const mobileTimer = setInterval(() => {
-      if (!smsPromptShown && !capturedSms) {
-        const sendButton = findGoogleSmsButton();
-        if (sendButton) {
-          smsPromptShown = true;
-          const label = (sendButton.innerText || sendButton.textContent || sendButton.value || "")
-            .replace(/\s+/g, " ").trim() || "发送短信";
-          statusEl.textContent = "🖱 请手动点击 Google 页面上的「" + label + "」。插件不会自动点击，只读取响应。";
-          clog("检测到短信按钮，等待用户手动点击");
+    if (isMobileErrorPage) {
+      const errorCode = (location.search.match(/[?&]et=([^&]+)/) || [])[1] || "";
+      lastError = "Google 拒绝了当前手机验证会话" + (errorCode ? " (et=" + errorCode + ")" : "");
+      statusEl.textContent = errorCode === "5"
+        ? "❌ Google 拒绝了当前验证会话 (et=5)。这不是短信解析问题；请不要重试或刷新旧短码，等待冷却后从 Antigravity 重新生成全新二维码。"
+        : "❌ Google 手机验证页报错" + (errorCode ? " (et=" + errorCode + ")" : "") + "。请不要复用旧短码，等待冷却后重新生成全新二维码。";
+      btn.style.display = "none";
+      smsResult.style.display = "none";
+      clog("ERROR: " + lastError);
+    } else {
+      statusEl.textContent = "🖱 已进入手机验证页。请按 Google 页面提示手动操作；插件不会自动点击。";
+      btn.style.display = "none";
+      if (!capturedSms) renderWaitingSms();
+      let smsPromptShown = false;
+      clog("已到达手机验证页: " + location.pathname);
+      const mobileTimer = setInterval(() => {
+        if (!smsPromptShown && !capturedSms) {
+          const sendButton = findGoogleSmsButton();
+          if (sendButton) {
+            smsPromptShown = true;
+            const label = (sendButton.innerText || sendButton.textContent || sendButton.value || "")
+              .replace(/\s+/g, " ").trim() || "发送短信";
+            statusEl.textContent = "🖱 请手动点击 Google 页面上的「" + label + "」。插件不会自动点击，只读取响应。";
+            clog("检测到短信按钮，等待用户手动点击");
+          }
         }
-      }
-      if (capturedSms) {
-        clearInterval(mobileTimer);
-      }
-    }, 1200);
+        if (capturedSms) {
+          clearInterval(mobileTimer);
+        }
+      }, 1200);
+    }
   }
 
   async function openMobileVerification() {

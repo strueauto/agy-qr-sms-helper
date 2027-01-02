@@ -111,7 +111,7 @@ test("只伪装手机指纹和读取 SMS，不修改语言与 Google URL", async
   const xhr = new XMLHttpRequest();
   xhr.send();
 
-  assert.equal(attributes.get("data-gqr-sms-hook"), "2.9.11");
+  assert.equal(attributes.get("data-gqr-sms-hook"), "2.9.12");
   assert.equal(context.navigator.language, undefined);
   assert.equal(context.navigator.languages, undefined);
   assert.equal(captured.length, 2);
