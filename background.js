@@ -1,14 +1,16 @@
 /**
- * agy-qr-sms-helper - Background Service Worker v2.9.12
+ * agy-qr-sms-helper - Background Service Worker v2.10.0
  * Based on: https://github.com/havenicec/google-qr-sms-helper (MIT, havenicec)
  *
  * v2.9.0 removes the obsolete downgrade RPC flow.
  * Active flow: simulate an iPhone QR scan, enter Google's official mobile
- * verification page, then intercept the sms: URI in the page/Main world.
+ * verification page, then let Google's native sms: navigation launch the
+ * system SMS app without interception.
  * v2.9.4 re-injects the current scripts into tabs left open after an extension
  * reload, replacing their invalidated content-script context.
  * v2.9.11 opens the original g.co/verify URL unchanged and never rewrites
  * Google URLs or language headers.
+ * v2.10.0 removes all SMS reading/interception from the page.
  */
 const IPAD_MINI_UA = "Mozilla/5.0 (iPad; CPU OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1";
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";

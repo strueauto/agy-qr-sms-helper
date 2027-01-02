@@ -137,9 +137,13 @@ function waitForMicrotasks() {
 function loadContentScript({
   pathName = "/shorturl",
   search = "",
-  buttonLabels = []
+  buttonLabels = [],
+  spoofVersion = ""
 } = {}) {
   const document = new FakeDocument();
+  if (spoofVersion) {
+    document.documentElement.setAttribute("data-gqr-spoof-version", spoofVersion);
+  }
   const buttons = buttonLabels.map(label => {
     const button = document.createElement("button");
     button.innerText = label;
@@ -263,120 +267,49 @@ test("旧面板在扩展上下文失效后明确提示刷新，而不是静默�
   assert.match(statusText, /重新打开验证入口|关闭本页/);
 });
 
-test("收到完整 sms URI 后直接显示接收号码与验证内容", async () => {
+test("验证页不再读取或展示 sms 内容，只提示浏览器会交给系统短信 App", async () => {
   const loaded = loadContentScript({
     pathName: "/devicephoneverification/verify"
   });
   const panel = loaded.document.getElementById("gqr-panel");
   assert.ok(panel);
+  const before = descendants(panel).map(node => node.textContent).join("\n");
+  assert.match(before, /直接打开系统短信 App/);
+  assert.match(before, /不读取或拦截短信/);
 
   loaded.windowObject.dispatch("message", {
     data: {
       type: "GQR_SMS_CAPTURED",
-      uri: "sms:+15551234567?body=Stuur%20hierdie%20boodskap.%20(TEST-CODE)"
+      uri: "sms:+15551234567?body=SHOULD-NOT-APPEAR"
     }
+  });
+  loaded.windowObject.dispatch("gqr-sms-captured", {
+    detail: "sms:+15551234567?body=SHOULD-NOT-APPEAR"
   });
   await waitForMicrotasks();
 
   const nodes = descendants(panel);
-  assert.ok(nodes.some(node => node.textContent === "接收号码：+15551234567"));
-  assert.ok(nodes.some(node => node.textContent === "验证内容：Stuur hierdie boodskap. (TEST-CODE)"));
+  const after = nodes.map(node => node.textContent).join("\n");
+  assert.doesNotMatch(after, /SHOULD-NOT-APPEAR/);
+  assert.doesNotMatch(after, /接收号码：|验证内容：/);
+  assert.equal(nodes.some(node => /复制接收号码|复制验证内容|复制两项/.test(node.textContent)), false);
 });
 
-test("sms URI 先给正文、后用 number 参数给号码时也能解析", async () => {
+test("已打开页面若仍残留 v2.9.12 拦截脚本，明确要求关闭并重新生成二维码", () => {
   const loaded = loadContentScript({
-    pathName: "/devicephoneverification/verify"
+    pathName: "/devicephoneverification/verify",
+    spoofVersion: "legacy-v2.9.12"
   });
   const panel = loaded.document.getElementById("gqr-panel");
-  assert.ok(panel);
-
-  loaded.windowObject.dispatch("message", {
-    data: {
-      type: "GQR_SMS_CAPTURED",
-      uri: "sms:?body=Stuur%20hierdie%20boodskap.%20(TEST-CODE)&number=%2B15551234567"
-    }
-  });
-  await waitForMicrotasks();
-
-  const nodes = descendants(panel);
-  assert.ok(nodes.some(node => node.textContent === "接收号码：+15551234567"));
-  assert.ok(nodes.some(node => node.textContent === "验证内容：Stuur hierdie boodskap. (TEST-CODE)"));
+  const statusText = descendants(panel).map(node => node.textContent).join("\n");
+  assert.match(statusText, /旧版 v2\.9\.12/);
+  assert.match(statusText, /无法热移除/);
+  assert.match(statusText, /关闭本页/);
+  assert.match(statusText, /重新生成全新二维码/);
+  assert.doesNotMatch(statusText, /直接打开系统短信 App/);
 });
 
-test("sms 主体里的国际号码优先于 query 中的内部 number 标识", async () => {
-  const loaded = loadContentScript({
-    pathName: "/devicephoneverification/verify"
-  });
-  const panel = loaded.document.getElementById("gqr-panel");
-  assert.ok(panel);
-
-  loaded.windowObject.dispatch("message", {
-    data: {
-      type: "GQR_SMS_CAPTURED",
-      uri: "sms:+393202041645?body=Stuur%20hierdie%20boodskap.%20(TEST-CODE)&number=000594001"
-    }
-  });
-  await waitForMicrotasks();
-
-  const nodes = descendants(panel);
-  assert.ok(nodes.some(node => node.textContent === "接收号码：+393202041645"));
-  assert.ok(nodes.some(node => node.textContent === "验证内容：Stuur hierdie boodskap. (TEST-CODE)"));
-});
-
-test("兼容常见参数别名、SMSTO、分号分隔和整体 URL 编码", async () => {
-  const cases = [
-    {
-      uri: "sms:+1 (555) 123-4567&text=Hello+world",
-      recipient: "+15551234567",
-      body: "Hello world"
-    },
-    {
-      uri: "sms://?message=Meet%20now&recipient=%2B15557654321",
-      recipient: "+15557654321",
-      body: "Meet now"
-    },
-    {
-      uri: "SMSTO:+15550001111:Code%20ABC",
-      recipient: "+15550001111",
-      body: "Code ABC"
-    },
-    {
-      uri: "sms:+15551234567;body=Semi%3Bcolon",
-      recipient: "+15551234567",
-      body: "Semi;colon"
-    },
-    {
-      uri: "sms%3A%2B15551234567%3Fbody%3DEncoded%2520Body",
-      recipient: "+15551234567",
-      body: "Encoded Body"
-    }
-  ];
-
-  for (const item of cases) {
-    const loaded = loadContentScript({
-      pathName: "/devicephoneverification/verify"
-    });
-    const panel = loaded.document.getElementById("gqr-panel");
-    loaded.windowObject.dispatch("message", {
-      data: {
-        type: "GQR_SMS_CAPTURED",
-        uri: item.uri
-      }
-    });
-    await waitForMicrotasks();
-    const nodes = descendants(panel);
-    assert.ok(
-      nodes.some(node => node.textContent === "接收号码：" + item.recipient),
-      "recipient parse failed for " + item.uri
-    );
-    assert.ok(
-      nodes.some(node => node.textContent === "验证内容：" + item.body),
-      "body parse failed for " + item.uri
-    );
-  }
-});
-
-test("检测到 Stuur SMS 时只提示用户点击，插件不会程序化点击", async () => {
+test("检测到 Stuur SMS 时只提示用户点击，并说明会由浏览器打开系统短信 App", async () => {
   const loaded = loadContentScript({
     pathName: "/devicephoneverification/consent",
     buttonLabels: ["Stuur SMS"]
@@ -391,10 +324,21 @@ test("检测到 Stuur SMS 时只提示用户点击，插件不会程序化点击
   assert.equal(loaded.buttons[0].clicked, undefined);
   const statusText = descendants(panel).map(node => node.textContent).join("\n");
   assert.match(statusText, /请手动点击.*Stuur SMS/);
+  assert.match(statusText, /浏览器直接打开系统短信 App/);
+  assert.match(statusText, /插件不会自动点击/);
 });
 
 test("运行时代码不包含任何程序化 click() 调用", () => {
   assert.doesNotMatch(contentSource, /\b[a-zA-Z_$][\w$]*\.click\s*\(/);
+});
+
+test("内容脚本已删除短信拦截、解析、复制与本地恢复逻辑", () => {
+  const runtimeSource = contentSource.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.doesNotMatch(
+    runtimeSource,
+    /GQR_SMS_CAPTURED|gqr-sms-captured|parseSmsUri|decodeSmsPart|renderCapturedSms|restoreCapturedSms|\bSMS_CAPTURE_KEY\b|data-gqr-sms-hook/
+  );
+  assert.doesNotMatch(runtimeSource, /复制接收号码|复制验证内容|复制两项|等待 Google 生成/);
 });
 
 test("Google error et=5 明确提示会话被拒绝且不再显示等待短信", () => {
